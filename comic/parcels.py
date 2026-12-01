@@ -309,14 +309,15 @@ def _labels_for_hemi(meta, parcels_dir, hemi):
     return np.ascontiguousarray(src[idx], dtype=np.int16)
 
 
-def values_to_vertex_maps(values, atlas, parcels_dir):
+def values_to_vertex_maps(values, atlas, parcels_dir, require_all=False):
     """Expand {region: value} into per-vertex fsaverage maps: {'lh': (163842,), 'rh': (163842,)}.
 
     Regions are matched by exact name against the atlas's own region list, or — when every key
     parses as an integer — by 1-based parcel index. Unmatched keys are an ERROR, not a warning:
     silently dropping half a table because the names came from a different Schaefer variant would
     produce a figure that looks fine and means nothing. Parcels absent from the table (and the
-    medial wall) are left at 0, i.e. transparent at any threshold >= 0.
+    medial wall) are left at 0, i.e. transparent at any threshold >= 0; `require_all=True` makes
+    an absent parcel an error instead.
     """
     d = Path(parcels_dir)
     meta = json.loads((d / f"{atlas}.json").read_text())
@@ -324,12 +325,14 @@ def values_to_vertex_maps(values, atlas, parcels_dir):
     names = meta["names"]
 
     per_parcel = np.zeros(len(names), dtype=np.float32)
+    covered = np.zeros(len(names), dtype=bool)
     keys = list(values)
     if keys and all(k.lstrip("+-").isdigit() for k in keys):
         for k, v in values.items():
             i = int(k) - 1
             assert 0 <= i < len(names), f"parcel index {k} out of range 1..{len(names)} for {atlas}"
             per_parcel[i] = v
+            covered[i] = True
     else:
         for k, v in values.items():
             hits = _match_regions(k, names, meta["hemis"])
@@ -337,6 +340,11 @@ def values_to_vertex_maps(values, atlas, parcels_dir):
                           "prefix with lh_/rh_ to target one hemisphere")
             for i in hits:
                 per_parcel[i] = v
+                covered[i] = True
+    if require_all and not covered.all():
+        gaps = [names[i] for i in np.flatnonzero(~covered)]
+        raise ValueError(f"{len(gaps)} of {len(names)} {atlas} parcels are missing from the table, "
+                         f"e.g. {gaps[:3]}; pass allow_missing to leave them unpainted")
 
     out = {}
     for hemi in ("lh", "rh"):
@@ -346,6 +354,103 @@ def values_to_vertex_maps(values, atlas, parcels_dir):
         vals[inside] = per_parcel[labels[inside]]
         out[hemi] = vals
     return out
+
+
+# --- the 14 aseg subcortical structures in a parcel table ------------------------------------
+# A model that adds the subcortex to a cortical atlas (Schaefer-1000 + 14 aseg structures, as in
+# 1,014-region whole-brain models) produces ONE vector, so one table carries both. Cortical rows
+# go through values_to_vertex_maps; these rows colour the baked subcortical meshes flat, through
+# the same colormap and limits (the viewer reads them from the overlay meta, `subcortexValues`).
+# Keys are Comic's own mesh names (comic/subcortical.py); FreeSurferColorLUT spellings map onto
+# them, including the pre-v6 'Thalamus-Proper' and the LUT's 'Accumbens-area'.
+ASEG_SUBCORTEX = {10: "L-Thalamus", 11: "L-Caudate", 12: "L-Putamen", 13: "L-Pallidum",
+                  17: "L-Hippocampus", 18: "L-Amygdala", 26: "L-Accumbens",
+                  49: "R-Thalamus", 50: "R-Caudate", 51: "R-Putamen", 52: "R-Pallidum",
+                  53: "R-Hippocampus", 54: "R-Amygdala", 58: "R-Accumbens"}
+SUBCORTEX_NAMES = {n: n for n in ASEG_SUBCORTEX.values()}
+for _c in ASEG_SUBCORTEX.values():
+    _side, _s = ("Left", "Right")[_c[0] == "R"], _c[2:]
+    SUBCORTEX_NAMES[f"{_side}-{_s}"] = _c
+SUBCORTEX_NAMES.update({"Left-Thalamus-Proper": "L-Thalamus", "Right-Thalamus-Proper": "R-Thalamus",
+                        "Left-Accumbens-area": "L-Accumbens", "Right-Accumbens-area": "R-Accumbens"})
+
+# Short structure codes in model region names such as '7Networks_LH_Subcortex_thal'.
+_MODEL_SUBCORTEX = re.compile(r"^\d+Networks_(LH|RH)_Subcortex_([a-z]+)$")
+_MODEL_CODES = {"thal": "Thalamus", "caud": "Caudate", "put": "Putamen", "pall": "Pallidum",
+                "hipp": "Hippocampus", "amyg": "Amygdala", "acc": "Accumbens"}
+
+
+def split_subcortex(values):
+    """Split {region: value} into (cortical rows, {Comic structure name: value})."""
+    cortex, sub = {}, {}
+    for k, v in values.items():
+        s = SUBCORTEX_NAMES.get(k.strip())
+        if s is None:
+            cortex[k] = v
+            continue
+        if s in sub:
+            raise ValueError(f"{s} appears twice in the table (as {k!r} and an earlier alias)")
+        sub[s] = float(v)
+    return cortex, sub
+
+
+def table_to_maps(values, atlas, parcels_dir, allow_missing=False):
+    """A mixed cortex + subcortex table → ({'lh','rh'} vertex maps, {structure: value}).
+
+    A table without subcortical rows is an ordinary parcel table and keeps that path's rules
+    (absent parcels stay unpainted). Once a table names any of the 14 structures it is read as
+    the complete atlas + 14 vector, so a missing parcel or structure is an error unless
+    `allow_missing` is set.
+    """
+    cortex, sub = split_subcortex(values)
+    complete = bool(sub) and not allow_missing
+    maps = values_to_vertex_maps(cortex, atlas, parcels_dir, require_all=complete)   # unmatched names first
+    gaps = [s for s in ASEG_SUBCORTEX.values() if s not in sub]
+    if complete and gaps:
+        raise ValueError(f"{len(gaps)} of 14 subcortical structures are missing from the table: "
+                         f"{gaps}; pass allow_missing to leave them uncoloured")
+    return maps, sub
+
+
+def model_vector_to_table(values, names, atlas="schaefer1000_7", parcels_dir=None):
+    """Turn a model-order vector and its region names into a named {region: value} table.
+
+    Model subcortex names ('7Networks_LH_Subcortex_thal', ... '_caud', '_put', '_pall', '_hipp',
+    '_amyg', '_acc'; LH left, RH right) become Comic's aseg structure names ('L-Thalamus').
+    Every other name must already be a region of `atlas`, spelled exactly as Comic spells it;
+    the table keeps the model's order. Write it with `write_value_table` for `--parcel-values`.
+    """
+    values = np.asarray(values, dtype=float)
+    names = [str(n).strip() for n in names]
+    if values.ndim != 1 or len(values) != len(names):
+        raise ValueError(f"{values.shape} values for {len(names)} names")
+    if not np.isfinite(values).all():
+        raise ValueError(f"{int((~np.isfinite(values)).sum())} values are not finite")
+    if len(set(names)) != len(names):
+        raise ValueError("region names repeat")
+    d = Path(parcels_dir) if parcels_dir else Path(__file__).parent / "web" / "data" / "parcels"
+    known = set(json.loads((d / f"{atlas}.json").read_text())["names"])
+    table, unmatched = {}, []
+    for n, v in zip(names, values):
+        m = _MODEL_SUBCORTEX.match(n)
+        if m:
+            if m.group(2) not in _MODEL_CODES:
+                raise ValueError(f"{n!r}: unknown subcortical code {m.group(2)!r}; "
+                                 f"expected one of {sorted(_MODEL_CODES)}")
+            n = ("L-" if m.group(1) == "LH" else "R-") + _MODEL_CODES[m.group(2)]
+        elif n not in known:
+            unmatched.append(n)
+        table[n] = float(v)
+    if unmatched:
+        raise ValueError(f"{len(unmatched)} region name(s) are not in {atlas}, e.g. {unmatched[:3]}")
+    return table
+
+
+def write_value_table(table, path):
+    """Write {region: value} as the `region,value` CSV that --parcel-values reads."""
+    lines = ["region,value"] + [f"{k},{v!r}" for k, v in table.items()]
+    Path(path).write_text("\n".join(lines) + "\n")
+    return path
 
 
 def bake_parcellations(out_dir, names=None, cache=None):

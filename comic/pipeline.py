@@ -322,12 +322,18 @@ def load_surface_map(src, filename=None):
     return vals
 
 
-def process_surface(lh_src, rh_src, name, threshold=2.3, lh_name=None, rh_name=None):
+def process_surface(lh_src, rh_src, name, threshold=2.3, lh_name=None, rh_name=None, subcortex=None):
     """Native fsaverage surface overlay: per-vertex scalars (lh and/or rh) painted directly on the
     baked cortex sheet — no volume, no aseg classification, no blocky/smooth voxel geometry.
     Requires init_cortex() to have loaded the template surface. Returns a JSON meta string with
     surfaceOnly=True (so the engine forces representation='surface'); buffers are staged in
-    _BUFFERS like process_nifti. Values are staged RAW so the shader thresholds live."""
+    _BUFFERS like process_nifti. Values are staged RAW so the shader thresholds live.
+
+    `subcortex` ({structure: value}, from a cortex + subcortex parcel table) is recorded as
+    meta.subcortexValues; the viewer colours those meshes through this overlay's colour scale.
+    The scale then spans every region: sign and maxAbsValue come from the painted vertices plus
+    these values, and maxAbsValue is the largest |value| rather than the 99th percentile, because
+    each region is one value and none should be clipped."""
     _BUFFERS.clear()
     if _CORTEX.get('lh') is None and _CORTEX.get('rh') is None:
         raise RuntimeError("process_surface needs the cortical surface loaded — call init_cortex() first.")
@@ -346,10 +352,18 @@ def process_surface(lh_src, rh_src, name, threshold=2.3, lh_name=None, rh_name=N
     # ignores the medial-wall zeros / sub-threshold noise).
     supra = np.concatenate([v[np.abs(v) >= threshold] for v in vals_by_hemi.values()]) \
         if vals_by_hemi else np.array([], np.float32)
+    subcortex = _present(subcortex)
+    if subcortex is not None:
+        if hasattr(subcortex, 'to_py'):     # a JS object handed across by the browser
+            subcortex = subcortex.to_py()
+        subcortex = {str(k): float(v) for k, v in subcortex.items()}
+        sub = np.array([v for v in subcortex.values() if abs(v) >= threshold], np.float32)
+        supra = np.concatenate([supra.astype(np.float32), sub])
     diverging = bool(supra.size and supra.min() < 0 and supra.max() > 0)
     negative_only = bool(supra.size and (supra < 0).any() and not (supra > 0).any())
     abs_vals = np.abs(supra[supra != 0])
-    max_abs = max(float(np.percentile(abs_vals, 99)), 1e-10) if abs_vals.size else 1.0
+    q = 100 if subcortex is not None else 99
+    max_abs = max(float(np.percentile(abs_vals, q)), 1e-10) if abs_vals.size else 1.0
 
     meta = {
         'name': name,
@@ -363,6 +377,8 @@ def process_surface(lh_src, rh_src, name, threshold=2.3, lh_name=None, rh_name=N
         'surfaceOnly': True,                # engine forces representation='surface'; UI hides blocky/smooth
         'surface': _stage_surface(vals_by_hemi),
     }
+    if subcortex is not None:
+        meta['subcortexValues'] = subcortex
     return json.dumps(meta)
 
 

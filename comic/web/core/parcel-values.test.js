@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder }
+import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex }
     from './parcel-values.js';
 
 // The shapes a per-parcel result actually arrives in. Every one of these is the same three values.
@@ -102,4 +102,27 @@ test('an unmatched region name raises rather than silently dropping the row', ()
 test('DK68 is uniquely inferred from a 68-value vector', () => {
     const got = inferAtlas({ names: null, values: new Array(68).fill(0) }, ATLASES);
     assert.deepEqual(got.candidates, ['dk68']);
+});
+
+// Cortex + subcortex tables (mirrors tests/test_subcortex_values.py for the Python reader).
+test('splitSubcortex separates the 14 aseg structures, accepting FreeSurfer LUT names', () => {
+    const sub = ['L-Thalamus', 'Left-Caudate', 'Left-Putamen', 'Left-Pallidum', 'Left-Hippocampus', 'Left-Amygdala',
+        'Left-Accumbens-area', 'Right-Thalamus-Proper', 'R-Caudate', 'R-Putamen', 'R-Pallidum', 'R-Hippocampus',
+        'R-Amygdala', 'R-Accumbens'];
+    const { cortex, subcortex } = splitSubcortex(['7Networks_LH_Vis_1', ...sub], [9, ...sub.map((_, i) => i)]);
+    assert.deepEqual(cortex, { names: ['7Networks_LH_Vis_1'], values: [9] });
+    assert.equal(subcortex['L-Accumbens'], 6);
+    assert.equal(subcortex['R-Thalamus'], 7);
+    assert.equal(Object.keys(subcortex).length, 14);
+});
+
+test('splitSubcortex leaves a cortex-only table alone and rejects a partial subcortex', () => {
+    assert.equal(splitSubcortex(['a', 'b'], [1, 2]).subcortex, null);
+    assert.throws(() => splitSubcortex(['a', 'L-Thalamus'], [1, 2]), /13 of 14 subcortical structures are missing/);
+});
+
+test('namedValuesToParcelOrder can require every parcel', () => {
+    const atlas = { names: ['a', 'b'], hemis: ['lh', 'rh'] };
+    assert.throws(() => namedValuesToParcelOrder(['a'], [1], atlas, true), /1 of 2 parcels are missing/);
+    assert.deepEqual([...namedValuesToParcelOrder(['a'], [1], atlas)], [1, 0]);
 });

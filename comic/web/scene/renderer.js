@@ -15,9 +15,10 @@ import { visible } from '../core/visibility.js?v=depth-auto-v3';
 import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=atlas-categorical-v1';
 import { overlayStyle } from '../core/config-schema.js?v=depth-auto-v3';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
+import { subcortexColors } from '../core/subcortex-colors.js?v=subcortex-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=depth-auto-v3';
-import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms } from './materials.js?v=depth-auto-v3';
+import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=subcortex-v1';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=depth-auto-v3';
 import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=depth-auto-v3';
 
@@ -87,6 +88,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // cortical voxel edges + cortex lines BEHIND the opaque subcortex are occluded, not drawn through.
     const anatomyClipDepthMat = makeHardOccluderDepthMaterial(THREE.FrontSide);
     const anatomyMeshes = sceneModel.meshes.filter((tm) => tm.meta.role === 'anatomy').map((tm) => tm.mesh);
+    // Subcortical structures named in a parcel table are drawn flat in their value's colour
+    // (recolorSubcortex); the rest keep the glass/opaque shell chosen per panel.
+    const anatomyValueMat = makeValueAnatomyMaterial();
+    let subcortexValued = { overlay: -1, meshes: new Set() };
     const cortexMeshes = sceneModel.meshes.filter((tm) => tm.meta.role === 'cortex').map((tm) => tm.mesh);
     const surfaceVariants = [...new Set(sceneModel.meshes
         .filter((tm) => tm.meta.role === 'cortex' && tm.meta.variant)
@@ -331,7 +336,54 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             }
         }
         pushMaskUniforms();
+        recolorSubcortex();
         if (anatomyCap) anatomyCap.setOverlayStyles(resolvedCutOverlaySpecs());
+    }
+
+    /** Vertex normals averaged over mesh neighbours (20 passes). The marching-cubes normals of the
+     *  subcortical meshes swing between neighbouring vertices, which speckles a normal-based rim;
+     *  the averaged field only drives the contour band of makeValueAnatomyMaterial. */
+    function smoothedNormals(g) {
+        if (!g.attributes.normal) g.computeVertexNormals();
+        const idx = g.index.array, n = g.attributes.position.count;
+        let cur = new Float32Array(g.attributes.normal.array), next = new Float32Array(n * 3);
+        for (let pass = 0; pass < 20; pass++) {
+            next.set(cur);
+            for (let t = 0; t < idx.length; t += 3) {
+                for (let e = 0; e < 3; e++) {
+                    const a = idx[t + e], b = idx[t + (e + 1) % 3];
+                    for (let c = 0; c < 3; c++) { next[3 * a + c] += cur[3 * b + c]; next[3 * b + c] += cur[3 * a + c]; }
+                }
+            }
+            for (let v = 0; v < n; v++) {
+                const x = next[3 * v], y = next[3 * v + 1], z = next[3 * v + 2], l = Math.hypot(x, y, z) || 1;
+                next[3 * v] = x / l; next[3 * v + 1] = y / l; next[3 * v + 2] = z / l;
+            }
+            [cur, next] = [next, cur];
+        }
+        return cur;
+    }
+
+    /** Write each valued structure's colour (core/subcortex-colors: the overlay's own colormap,
+     *  limits and threshold) into its aFlatColor attribute. Also run from applyStyle, so a live
+     *  threshold change shows or hides a structure just as it does a parcel. */
+    function recolorSubcortex() {
+        const { overlay, colors } = subcortexColors(config, overlays, colormaps);
+        const meshes = new Set();
+        for (const tm of sceneModel.meshes) {
+            const c = tm.meta.role === 'anatomy' && colors.get(tm.meta.structure);
+            if (!c) continue;
+            const g = tm.mesh.geometry, n = g.attributes.position.count;
+            let a = g.attributes.aFlatColor;
+            if (!a) {
+                a = new THREE.BufferAttribute(new Float32Array(n * 3), 3); g.setAttribute('aFlatColor', a);
+                g.setAttribute('aRimNormal', new THREE.BufferAttribute(smoothedNormals(g), 3));
+            }
+            for (let k = 0; k < n; k++) a.array.set(c, 3 * k);
+            a.needsUpdate = true;
+            meshes.add(tm.mesh);
+        }
+        subcortexValued = { overlay, meshes };
     }
     recolor();
 
@@ -675,6 +727,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         writeSlice(cortexFrontDepthMat.uniforms, slice);
         writeSlice(anatomyMat.uniforms, slice);
         writeSlice(anatomyOpaqueMat.uniforms, slice);
+        writeSlice(anatomyValueMat.uniforms, slice);
         writeSlice(anatomyClipDepthMat.uniforms, slice);
         for (let i = 0; i < N; i++) writeSlice(uniforms[i], slice);   // voxel + its edge depth material
         writeSlice(cortexOutline.depthMaterial.uniforms, slice);      // cortex outline + silhouette depth
@@ -813,7 +866,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             // behind it; its own voxels still show) vs the default glass. Reset EVERY panel
             // (anatomy meshes are shared) so an opaque panel doesn't bleed into the next.
             const opaqueAnat = def.content && def.content.anatomyStyle === 'opaque';
-            for (const m of anatomyMeshes) m.material = opaqueAnat ? anatomyOpaqueMat : anatomyMat;
+            const valued = subcortexValued.overlay >= 0 && !config.style.overlays?.[subcortexValued.overlay]?.hidden;
+            for (const m of anatomyMeshes)
+                m.material = valued && subcortexValued.meshes.has(m) ? anatomyValueMat : (opaqueAnat ? anatomyOpaqueMat : anatomyMat);
 
             // The colour veil stays anchored to each overlay's own depth range. The separate hard
             // gate uses the visible anatomical shell (or the panel range for volume-only figures).
@@ -1041,6 +1096,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             em.uThreshold.value = os.edges.threshold;   // was construction-only, like the colour
             setPassColor(edgePasses[i], os.edges.color);
         }
+        recolorSubcortex();
         if (anatomyCap) anatomyCap.setOverlayStyles(resolvedCutOverlaySpecs());
     }
 
@@ -1131,7 +1187,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // Mesh geometries are NOT disposed — they're owned by the app and reused across
     // rebuilds; only this engine's materials, outline passes, and targets are freed.
     function dispose() {
-        glassMat.dispose(); cortexFrontDepthMat.dispose(); anatomyMat.dispose(); anatomyOpaqueMat.dispose(); anatomyClipDepthMat.dispose();
+        glassMat.dispose(); cortexFrontDepthMat.dispose(); anatomyMat.dispose(); anatomyOpaqueMat.dispose(); anatomyValueMat.dispose(); anatomyClipDepthMat.dispose();
         for (const m of voxelMats) m.dispose();
         cortexOutline.dispose();
         anatomyOutline.dispose();

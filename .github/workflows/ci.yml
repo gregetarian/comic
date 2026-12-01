@@ -52,6 +52,7 @@ jobs:
           --ignore=tests/test_view_transform.py
           --ignore=tests/test_browser_cli_replay.py
           --ignore=tests/test_volume_only.py
+          --ignore=tests/test_subcortex_render.py
 
   # ---- Fast, required: the browser-core JS unit tests (node's built-in test runner) ------
   node:
@@ -102,3 +103,4 @@ jobs:
           tests/test_ui_defaults.py
           tests/test_view_transform.py
           tests/test_volume_only.py
+          tests/test_subcortex_render.py

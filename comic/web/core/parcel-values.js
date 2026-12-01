@@ -121,20 +121,53 @@ export function valuesToVertexMaps(values, atlas) {
     return out;
 }
 
+// The 14 aseg subcortical structures a cortex + subcortex table may also name. Mirrors
+// comic/parcels.py:SUBCORTEX_NAMES — Comic's mesh names plus the FreeSurferColorLUT spellings.
+const ASEG_SUBCORTEX = ['Thalamus', 'Caudate', 'Putamen', 'Pallidum', 'Hippocampus', 'Amygdala', 'Accumbens']
+    .flatMap((s) => [`L-${s}`, `R-${s}`]);
+export const SUBCORTEX_NAMES = Object.fromEntries(ASEG_SUBCORTEX.flatMap((c) => [
+    [c, c], [`${c[0] === 'L' ? 'Left' : 'Right'}-${c.slice(2)}`, c]]));
+Object.assign(SUBCORTEX_NAMES, { 'Left-Thalamus-Proper': 'L-Thalamus', 'Right-Thalamus-Proper': 'R-Thalamus',
+    'Left-Accumbens-area': 'L-Accumbens', 'Right-Accumbens-area': 'R-Accumbens' });
+
+/** Split a named table into its cortical rows and { structure: value } for the subcortex.
+ *  Once a table names any structure it is the complete atlas + 14 vector, so every structure
+ *  must be present (the caller checks the parcels); comic/parcels.py:table_to_maps has the
+ *  same rule, with an allow_missing escape the browser does not offer. */
+export function splitSubcortex(names, values) {
+    const cortex = { names: [], values: [] }, subcortex = {};
+    names.forEach((n, i) => {
+        const s = SUBCORTEX_NAMES[n.trim()];
+        if (!s) { cortex.names.push(n); cortex.values.push(values[i]); return; }
+        if (s in subcortex) throw new Error(`${s} appears twice in the table`);
+        subcortex[s] = values[i];
+    });
+    const found = Object.keys(subcortex).length;
+    if (found && found < ASEG_SUBCORTEX.length)
+        throw new Error(`${ASEG_SUBCORTEX.length - found} of 14 subcortical structures are missing: `
+            + ASEG_SUBCORTEX.filter((s) => !(s in subcortex)).join(', '));
+    return { cortex, subcortex: found ? subcortex : null };
+}
+
 /** Map a table keyed by region NAME onto parcel order, tolerating the bilateral-name case.
  *  Mirrors comic/parcels.py:_match_regions — a FreeSurfer atlas spells a region identically in
  *  both hemispheres, so a bare name applies to both; lh_/rh_ (or _lh/_rh) selects one. */
-export function namedValuesToParcelOrder(names, values, atlas) {
+export function namedValuesToParcelOrder(names, values, atlas, requireAll = false) {
     const out = new Float32Array(atlas.names.length);
+    const covered = new Uint8Array(atlas.names.length);
     const unmatched = [];
     for (let i = 0; i < names.length; i++) {
         const hits = matchRegions(names[i], atlas.names, atlas.hemis);
         if (!hits.length) { unmatched.push(names[i]); continue; }
-        for (const j of hits) out[j] = values[i];
+        for (const j of hits) { out[j] = values[i]; covered[j] = 1; }
     }
     if (unmatched.length)
         throw new Error(`${unmatched.length} region name(s) are not in this atlas, e.g. `
             + unmatched.slice(0, 3).map((s) => `"${s}"`).join(', '));
+    const gaps = atlas.names.filter((_, j) => !covered[j]);
+    if (requireAll && gaps.length)
+        throw new Error(`${gaps.length} of ${atlas.names.length} parcels are missing from the table, e.g. `
+            + gaps.slice(0, 3).map((s) => `"${s}"`).join(', '));
     return out;
 }
 

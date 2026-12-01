@@ -73,6 +73,23 @@ length identifies one atlas unambiguously. For example, a 400-value vector witho
 cannot distinguish the 7-network and 17-network Schaefer atlases, so the browser asks the
 user to choose.
 
+A parcel table may also list the 14 FreeSurfer aseg subcortical structures (left and right
+thalamus, caudate, putamen, pallidum, hippocampus, amygdala and accumbens), named as in Comic
+(`L-Thalamus`) or as in the FreeSurfer colour table (`Left-Thalamus`, `Left-Thalamus-Proper`,
+`Left-Accumbens-area`). We paint the rows that name atlas parcels onto the cortex as above and
+colour each subcortical mesh uniformly with the colour its value takes on the same colour
+scale. Because such a table describes the whole brain model, every parcel and structure must
+appear in it unless the caller allows gaps (`--allow-missing-regions`). Ordinary parcel tables
+end the colour scale at the 99th percentile of painted vertex values; for a table with
+subcortical rows we end it at m, the largest absolute value among all regions, so that no
+region is clipped. With the default diverging colormap (Managua) and linear colour spacing
+(gamma 1), signed data use the full map from −m to +m with zero at its neutral midpoint, and
+data without negative values use its upper half from 0 to m; in both cases a given value takes
+the same colour. An explicit `[vmin, vmax]` replaces these limits and maps linearly across the
+whole colormap. We draw each structure flat and unlit, as we draw cortical parcels, and darken
+it only where its surface turns edge-on to the viewer, so that touching structures with similar
+values stay separable.
+
 ## Bundled anatomical template
 
 The standard template combines:
