@@ -37,7 +37,7 @@ export function ensurePyodide(onProgress = () => {}) {
         micropip.destroy();
 
         onProgress('Loading pipeline…');
-        const src = await fetch('pyodide/pipeline.py?v=atlas-categorical-v1').then((r) => r.text());
+        const src = await fetch('pyodide/pipeline.py?v=subcortex-v1').then((r) => r.text());
         py.FS.writeFile('/pipeline.py', src);
         py.runPython('import sys; sys.path.insert(0, "/")');
         const pipeline = py.pyimport('pipeline');
@@ -119,7 +119,7 @@ export async function processSurface(lhFile, rhFile, name, threshold = 2.3, onPr
  * false and `bytes(x)` raises on a float array. `.to_py()` is the cheap, dtype-preserving
  * conversion (np.asarray on the proxy directly would silently widen float32 to float64).
  */
-export async function processParcelValues(lhVals, rhVals, name, threshold, onProgress = () => {}) {
+export async function processParcelValues(lhVals, rhVals, name, threshold, onProgress = () => {}, subcortex = null) {
     const { py, pipeline } = await ensurePyodide(onProgress);
     await ensureCortex(onProgress);
     onProgress('Painting ' + name + '…');
@@ -131,7 +131,9 @@ export async function processParcelValues(lhVals, rhVals, name, threshold, onPro
     const lhArr = lhVals ? toF32(lhVals) : null;
     const rhArr = rhVals ? toF32(rhVals) : null;
     try {
-        const metaStr = pipeline.process_surface(lhArr, rhArr, name, threshold, null, null);
+        const sub = subcortex ? py.toPy(subcortex) : null;   // {structure: value} → a Python dict
+        const metaStr = pipeline.process_surface(lhArr, rhArr, name, threshold, null, null, sub);
+        sub?.destroy();
         const meta = JSON.parse(metaStr);
         const proxy = pipeline.get_all_buffers();
         const buffers = proxy.toJs();

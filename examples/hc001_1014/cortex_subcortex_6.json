@@ -1,0 +1,40 @@
+{
+  "version": "2.0",
+  "template": { "kind": "mni", "dir": null, "space": "MNI152" },
+  "inputs": [
+    { "slot": 1, "name": "flight_minus_rest", "type": "parcel", "atlas": "schaefer1000_7" }
+  ],
+  "layout": {
+    "mode": "grid",
+    "grid": { "rows": 2, "cols": 3, "rowWeights": [1, 1], "colWeights": [1, 1, 1] },
+    "panels": [
+      { "id": "L_lat", "title": "L Lateral", "view": "left_lateral", "cell": { "row": 0, "col": 0 },
+        "camera": { "plane": "left_lateral" }, "rotate": null,
+        "content": { "roles": ["cortex", "voxel"], "hemisphere": "lh" }, "framing": { "fit": "shared" } },
+      { "id": "L_med", "title": "L Medial", "view": "left_medial", "cell": { "row": 0, "col": 1 },
+        "camera": { "plane": "left_medial" }, "rotate": null,
+        "content": { "roles": ["cortex", "voxel"], "hemisphere": "lh" }, "framing": { "fit": "shared" } },
+      { "id": "sub_l", "title": "Subcort L", "cell": { "row": 0, "col": 2 },
+        "camera": { "plane": "left_medial" }, "rotate": { "yaw": -30, "pitch": -30, "roll": 0 },
+        "content": { "roles": ["anatomy", "voxel"], "hemisphere": "lh", "categories": ["subcort_l"] } },
+      { "id": "R_lat", "title": "R Lateral", "view": "right_lateral", "cell": { "row": 1, "col": 0 },
+        "camera": { "plane": "right_lateral" }, "rotate": null,
+        "content": { "roles": ["cortex", "voxel"], "hemisphere": "rh" }, "framing": { "fit": "shared" } },
+      { "id": "R_med", "title": "R Medial", "view": "right_medial", "cell": { "row": 1, "col": 1 },
+        "camera": { "plane": "right_medial" }, "rotate": null,
+        "content": { "roles": ["cortex", "voxel"], "hemisphere": "rh" }, "framing": { "fit": "shared" } },
+      { "id": "sub_r", "title": "Subcort R", "cell": { "row": 1, "col": 2 },
+        "camera": { "plane": "right_medial" }, "rotate": { "yaw": 30, "pitch": -30, "roll": 0 },
+        "content": { "roles": ["anatomy", "voxel"], "hemisphere": "rh", "categories": ["subcort_r"] } }
+    ]
+  },
+  "style": {
+    "colormap": "managua",
+    "gamma": 1,
+    "threshold": 1e-9,
+    "units": { "value": "Hz" },
+    "voxel": { "surfaceBase": "#cccccc" },
+    "parcellation": { "enabled": true, "atlas": "schaefer1000_7", "width": 1.0 }
+  },
+  "render": { "width": 1800, "height": 1000, "pixelRatio": 2, "background": "#ffffff", "colorbar": true }
+}

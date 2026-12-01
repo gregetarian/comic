@@ -235,13 +235,15 @@ def prepare_render_dir(nifti=None, threshold=2.3, include_subcortical=True, name
                 name = names[i] or item.get('name') or Path(src).name.replace('.nii.gz', '').replace('.nii', '')
                 meta = json.loads(P.process_nifti(str(src), name, thresholds[i], classify=classify, surface=surface))
             else:
-                sm = item
+                sm, sub = item, item.get('subcortex')      # --parcel-values arrives pre-expanded
                 if item['type'] == 'parcel':
                     from . import parcels
-                    sm = parcels.values_to_vertex_maps(parcels.load_value_table(item['path']), item['atlas'],
-                                                       data / 'parcels')
+                    # Subcortical rows (if any) colour the aseg meshes through this overlay's scale.
+                    sm, sub = parcels.table_to_maps(parcels.load_value_table(item['path']), item['atlas'],
+                                                    data / 'parcels', allow_missing=bool(item.get('allowMissing')))
                 name = names[i] or item.get('name') or (Path(item['path']).stem if item['type'] == 'parcel' else _surface_map_name(sm))
-                meta = json.loads(P.process_surface(sm.get('lh'), sm.get('rh'), name, thresholds[i]))
+                meta = json.loads(P.process_surface(sm.get('lh'), sm.get('rh'), name, thresholds[i],
+                                                    subcortex=sub or None))
             metas.append(write_overlay_arrays(data, meta, P.get_all_buffers(), index=i))
 
         scene = json.loads((data / "scene.json").read_text())

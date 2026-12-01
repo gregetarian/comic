@@ -324,6 +324,10 @@ def cli(argv=None):
                         'that atlas and a display threshold of 0 unless you set --threshold')
     r.add_argument('--parcel-atlas', default=None, metavar='ATLAS',
                    help='atlas the --parcel-values region names index (default: whatever --borders uses)')
+    r.add_argument('--allow-missing-regions', action='store_true',
+                   help='a --parcel-values table that also names the 14 aseg subcortical structures '
+                        '(L-Thalamus or Left-Thalamus, ...) must list every parcel and structure; '
+                        'this flag leaves absent ones unpainted instead')
     r.add_argument('--mask-medial-wall', action='store_true',
                    help='hide surface vertices the atlas marks as non-cortex. Needs --borders (or '
                         '--parcel-atlas) to say which atlas defines the wall')
@@ -461,15 +465,18 @@ def cli(argv=None):
             # --parcel-values: expand a per-region table into per-vertex maps and hand them to the
             # SAME native-surface path a .gii would take. The atlas doubles as the border source, so
             # `--parcel-values t.csv --parcel-atlas schaefer400_7` is the whole figure in one flag.
+            subcortex = None
             if args.parcel_values:
                 from . import parcels as P
                 atlas = args.parcel_atlas or args.borders
                 if not atlas:
                     parser.error('--parcel-values needs --parcel-atlas (or --borders) to name the parcellation')
-                maps = P.values_to_vertex_maps(P.load_value_table(args.parcel_values), atlas,
-                                               (Path(args.template) / 'data' if args.template else WEB_DIR / 'data') / 'parcels')
+                maps, subcortex = P.table_to_maps(
+                    P.load_value_table(args.parcel_values), atlas,
+                    (Path(args.template) / 'data' if args.template else WEB_DIR / 'data') / 'parcels',
+                    allow_missing=args.allow_missing_regions)
                 surface_maps.append({'lh': maps['lh'], 'rh': maps['rh'],
-                                     'name': Path(args.parcel_values).stem})
+                                     'name': Path(args.parcel_values).stem, 'subcortex': subcortex or None})
                 args.borders = args.borders or atlas
                 # An atlas figure wants a SOLID cortical sheet: without it the unpainted medial wall is
                 # a hole in the geometry and the far side of the hemisphere shows through it.
@@ -488,7 +495,8 @@ def cli(argv=None):
 
             descriptors = input_descriptors(args.nifti or None, surface_maps, input_maps)
             if args.parcel_values:
-                descriptors[-1] = {'type': 'parcel', 'path': args.parcel_values, 'atlas': args.parcel_atlas or args.borders}
+                descriptors[-1] = {'type': 'parcel', 'path': args.parcel_values, 'atlas': args.parcel_atlas or args.borders,
+                                   'allowMissing': args.allow_missing_regions}
             n = len(descriptors)
             names = [s.strip() for s in args.names.split(',')] if args.names else None
             if names is not None and len(names) != n:
@@ -529,6 +537,10 @@ def cli(argv=None):
                     base['threshold'] = 1e-9
                     base['voxel']['surfaceBase'] = '#cccccc'
                     base['parcellation'] = {'enabled': True, 'atlas': args.borders}
+                if subcortex:
+                    # Cortex + subcortex on one scale: diverging Managua, linear, limits from
+                    # every region (symmetric when signed, its positive half when not).
+                    base.update(colormap='managua', gamma=1)
                 style = _override_recipe_style(base, args, supplied, n)
                 if n > 1 and 'cmap' not in supplied and not args.style:
                     overlays = style.setdefault('overlays', [{} for _ in range(n)])

@@ -78,6 +78,26 @@ export const FIVE_VIEW = {
     },
 };
 
+// Cortex + subcortex (2×3) for a parcel table that also names the 14 aseg structures (e.g.
+// Schaefer-1000 + aseg): one hemisphere per row — lateral, medial, then its seven structures.
+// The subcortex is seen from medial, turned 30° toward the front and 30° up from below, because
+// from the side the putamen hides the pallidum and accumbens. Mirrors
+// examples/hc001_1014/cortex_subcortex_6.json.
+const subcortOnly = (hemi) => subcort(hemi, [hemi === 'lh' ? 'subcort_l' : 'subcort_r']);
+export const CORTEX_SUBCORTEX = {
+    layout: {
+        grid: { rows: 2, cols: 3, rowWeights: [1, 1], colWeights: [1, 1, 1] },
+        panels: [
+            { id: 'L_lat', title: 'L Lateral', cell: { row: 0, col: 0 }, camera: { plane: 'left_lateral' },  content: cortexVoxel('lh'), framing: SHARED },
+            { id: 'L_med', title: 'L Medial',  cell: { row: 0, col: 1 }, camera: { plane: 'left_medial' },   content: cortexVoxel('lh'), framing: SHARED },
+            { id: 'sub_l', title: 'Subcort L', cell: { row: 0, col: 2 }, camera: { plane: 'left_medial' },   content: subcortOnly('lh'), rotate: { yaw: -30, pitch: -30, roll: 0 } },
+            { id: 'R_lat', title: 'R Lateral', cell: { row: 1, col: 0 }, camera: { plane: 'right_lateral' }, content: cortexVoxel('rh'), framing: SHARED },
+            { id: 'R_med', title: 'R Medial',  cell: { row: 1, col: 1 }, camera: { plane: 'right_medial' },  content: cortexVoxel('rh'), framing: SHARED },
+            { id: 'sub_r', title: 'Subcort R', cell: { row: 1, col: 2 }, camera: { plane: 'right_medial' },  content: subcortOnly('rh'), rotate: { yaw: 30, pitch: -30, roll: 0 } },
+        ],
+    },
+};
+
 // Overview: one of each canonical view — a lateral, anterior, dorsal, and medial.
 export const OVERVIEW = {
     layout: {
@@ -112,7 +132,7 @@ export const FREE_DEFAULT = {
     style: { cortexSurface: 'pial', margin: 0.95, glass: { maxOpacity: 0.09 }, outline: { width: 3.5 } },
 };
 
-export const PRESETS = { freeDefault: FREE_DEFAULT, fourPanel: FOUR_PANEL, fiveView: FIVE_VIEW, sixView: SIX_VIEW, ninePanel: NINE_PANEL, overview: OVERVIEW };
+export const PRESETS = { freeDefault: FREE_DEFAULT, fourPanel: FOUR_PANEL, fiveView: FIVE_VIEW, sixView: SIX_VIEW, ninePanel: NINE_PANEL, overview: OVERVIEW, cortexSubcortex: CORTEX_SUBCORTEX };
 
 // Display order + friendly labels for the in-app Layout picker (built-in presets).
 export const PRESET_LABELS = [
@@ -122,6 +142,7 @@ export const PRESET_LABELS = [
     ['sixView', '6-view montage'],
     ['ninePanel', '8-panel + subcortex'],
     ['overview', 'Overview (4)'],
+    ['cortexSubcortex', 'Cortex + subcortex (6)'],
 ];
 
 /** Resolve a preset name or a raw config object → a normalized config. */

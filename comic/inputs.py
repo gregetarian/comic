@@ -26,6 +26,8 @@ def input_descriptors(nifti=None, surface_maps=None, input_maps=None):
             raise ValueError(f"input {i + 1}: surface needs lh or rh")
         if kind == "parcel" and (not isinstance(d.get("atlas"), str) or not d["atlas"].strip()):
             raise ValueError(f"input {i + 1}: parcel needs an atlas")
+        if not isinstance(d.get("allowMissing", False), bool):
+            raise ValueError(f"input {i + 1}: allowMissing must be true or false")
         d["type"] = kind
         out.append(d)
     return out
