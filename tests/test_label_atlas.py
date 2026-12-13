@@ -4,7 +4,7 @@ import json
 import nibabel as nib
 import numpy as np
 
-from comic import pipeline as P
+from comicbrain import pipeline as P
 
 
 def _save(tmp_path, name, data):

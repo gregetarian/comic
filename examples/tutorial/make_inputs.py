@@ -1,7 +1,7 @@
 """Derive the tutorial's surface and parcel inputs from the bundled Neurosynth demo volumes.
 
-Comic ships four MNI152 volumes (comic/web/data/defaults/). The tutorial also needs one input
-of every other kind Comic reads, so this script samples those volumes onto the bundled meshes:
+Comicbrain ships four MNI152 volumes (comicbrain/web/data/defaults/). The tutorial also needs one input
+of every other kind Comicbrain reads, so this script samples those volumes onto the bundled meshes:
 
     inputs/faces.nii.gz, language.nii.gz, default_network.nii.gz   copies of the bundled volumes
     inputs/lh.default_network.func.gii, rh.…                       fsaverage, 163,842 vertices each
@@ -25,10 +25,10 @@ import numpy as np
 from nibabel import cifti2
 from scipy import ndimage
 
-from comic import parcels
+from comicbrain import parcels
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE.parent.parent / "comic" / "web" / "data"
+DATA = HERE.parent.parent / "comicbrain" / "web" / "data"
 OUT = HERE / "inputs"
 
 _TF = "https://templateflow.s3.amazonaws.com/tpl-fsLR/"

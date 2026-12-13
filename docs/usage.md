@@ -1,11 +1,11 @@
-# Using Comic
+# Using Comicbrain
 
 For most users, the hosted browser application is the simplest route. The command-line
 and Python interfaces are optional tools for reproducible, automated or batch output.
 
 ## Browser workflow
 
-Open [Comic](https://gregetarian.github.io/comic/) and drop one of the following onto
+Open [Comicbrain](https://gregetarian.github.io/comic/) and drop one of the following onto
 the page:
 
 - a 3D NIfTI volume;
@@ -53,9 +53,9 @@ wall), is drawn in a flat grey "no data" colour at every threshold. Set the colo
 `--no-data-color` or `style.voxel.noDataColor`. Zero is an ordinary value, not "no data".
 
 ```bash
-comic render stat.dscalar.nii -o figure.png
-comic render --surface-map 'lh=stat.L.func.gii,rh=stat.R.func.gii' -o figure.png
-comic render --surface-map 'cifti=stat.dscalar.nii,name=Effect' --surface veryinflated -o figure.png
+comicbrain render stat.dscalar.nii -o figure.png
+comicbrain render --surface-map 'lh=stat.L.func.gii,rh=stat.R.func.gii' -o figure.png
+comicbrain render --surface-map 'cifti=stat.dscalar.nii,name=Effect' --surface veryinflated -o figure.png
 ```
 
 While an fs_LR map is loaded, the cortical shell of the whole figure is the fs_LR mesh. It
@@ -78,7 +78,7 @@ hemisphere regions followed by the same 34 right-hemisphere regions. Named DK ta
 bare bilateral names such as `bankssts`, or hemisphere-qualified forms such as
 `lh_bankssts`, `rh_bankssts`, `bankssts-lh` and `bankssts-rh`.
 
-A row count alone cannot distinguish the 7- and 17-network Schaefer variants, so Comic asks
+A row count alone cannot distinguish the 7- and 17-network Schaefer variants, so Comicbrain asks
 when names do not resolve the ambiguity. Unmatched region names are errors.
 
 ## Scripted rendering
@@ -99,30 +99,30 @@ Reuse a render session for large batches so Chromium starts only once.
 
 ```bash
 # Default multi-view figure with no intensity or cluster cutoff.
-comic render zstat.nii.gz -o figure.png
+comicbrain render zstat.nii.gz -o figure.png
 
 # Three named views with explicit display thresholds.
-comic render zstat.nii.gz -o figure.png \
+comicbrain render zstat.nii.gz -o figure.png \
   --grid 1x3 --views left_lateral,dorsal,right_lateral \
   --threshold 3.1 -k 100 --cmap YlGnBu
 
 # Several independently coloured overlays.
-comic render seed.nii.gz network_a.nii.gz network_b.nii.gz \
+comicbrain render seed.nii.gz network_a.nii.gz network_b.nii.gz \
   --grid 1x3 --views left_lateral,dorsal,right_lateral \
   --cmap Reds,YlGnBu,Purples -o networks.png
 
 # Reuse a browser composition.
-comic render faces.nii.gz language.nii.gz \
+comicbrain render faces.nii.gz language.nii.gz \
   --spec figure.json --crop content -o reused.png
 ```
 
-Run `comic render -h` for all options. Brain images are written as PNG files. Colour bars
+Run `comicbrain render -h` for all options. Brain images are written as PNG files. Colour bars
 are separate by default and can also be exported as SVG.
 
 ### Python and notebooks
 
 ```python
-import comic as gb
+import comicbrain as gb
 
 fig = gb.render(
     "zstat.nii.gz",
@@ -141,7 +141,7 @@ nibabel images, or `(array, affine)` pairs. Use one `gb.RenderSession()` for rep
 ## Reusing a browser figure
 
 `figure.json` records presentation state, not the input data. Reproducing a figure requires
-the JSON, the original maps, any custom template assets and a pinned Comic version or commit.
+the JSON, the original maps, any custom template assets and a pinned Comicbrain version or commit.
 Input order binds maps to the saved overlay-style slots. New recipes keep processing and
 display thresholds separately. Automatic colour limits are derived again from replacement
 maps; pinned limits remain fixed unless explicitly overridden.
@@ -160,7 +160,7 @@ contract.
 git clone https://github.com/gregetarian/comic
 cd comic
 python -m pip install -e .
-comic open
+comicbrain open
 ```
 
 This serves the same static application on `localhost` and opens it in your ordinary
@@ -169,7 +169,7 @@ more private than the hosted static site, because both process uploaded data loc
 
 ## Scientific and technical limits
 
-- Comic does not perform registration.
+- Comicbrain does not perform registration.
 - The cortical shell, internal structures and cut anatomy are group templates.
 - Volume-to-surface sampling is a display operation, not surface-based inference.
 - Cluster sizes are computed at the load threshold. Raising the live threshold does not

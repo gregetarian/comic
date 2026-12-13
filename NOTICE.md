@@ -1,8 +1,8 @@
 # Third-party notices
 
-The MIT licence in [LICENSE](LICENSE) covers Comic's original source code. The repository
+The MIT licence in [LICENSE](LICENSE) covers Comicbrain's original source code. The repository
 also contains third-party software and data. Those materials remain under the terms of
-their respective copyright holders and are not relicensed by Comic.
+their respective copyright holders and are not relicensed by Comicbrain.
 
 This file records the provenance known for the assets distributed in the repository. It
 is an attribution and packaging record, not legal advice.
@@ -12,7 +12,7 @@ is an attribution and packaging record, not legal advice.
 ### FreeSurfer fsaverage
 
 The cortical surfaces, cortical sampling arrays, segmentation-derived classifications and
-internal anatomical meshes under `comic/web/data/` are derived from the FreeSurfer
+internal anatomical meshes under `comicbrain/web/data/` are derived from the FreeSurfer
 fsaverage distribution.
 
 - Source: [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/)
@@ -23,8 +23,8 @@ These assets are group-template anatomy and are not subject-specific reconstruct
 
 ### ICBM 152 nonlinear atlas 2009c
 
-`comic/web/data/anat_uint8.bin.gz` is derived from the 1 mm ICBM 2009c nonlinear
-asymmetric T1 template distributed with AFNI. Comic stores a quantised, pial-masked form
+`comicbrain/web/data/anat_uint8.bin.gz` is derived from the 1 mm ICBM 2009c nonlinear
+asymmetric T1 template distributed with AFNI. Comicbrain stores a quantised, pial-masked form
 for rendering exposed cut faces.
 
 - Source: [ICBM 152 nonlinear atlases, 2009](https://nist.mni.mcgill.ca/icbm-152-nonlinear-atlases-2009/)
@@ -36,11 +36,11 @@ for rendering exposed cut faces.
 
 ### HCP fs_LR 32k surface
 
-`comic/web/data/fslr32k/` holds the fs_LR 32k group-average midthickness surface for each
-hemisphere, plus two inflated display surfaces that Comic derives from it by smoothing.
+`comicbrain/web/data/fslr32k/` holds the fs_LR 32k group-average midthickness surface for each
+hemisphere, plus two inflated display surfaces that Comicbrain derives from it by smoothing.
 
 - Source: [TemplateFlow `tpl-fsLR`](https://www.templateflow.org/), files
-  `tpl-fsLR_den-32k_hemi-{L,R}_midthickness.surf.gii` (checksums pinned in `comic/fslr.py`)
+  `tpl-fsLR_den-32k_hemi-{L,R}_midthickness.surf.gii` (checksums pinned in `comicbrain/fslr.py`)
 - Origin: [HCP Pipelines standard mesh atlases](https://github.com/Washington-University/HCPpipelines/tree/master/global/templates)
 - Copyright: 2011-2021 The Human Connectome Project and The Connectome Coordination Facility
 - Licence: HCP Pipelines licence (BSD-style), retained in `licenses/HCP-Pipelines-LICENSE.txt`
@@ -51,9 +51,9 @@ hemisphere, plus two inflated display surfaces that Comic derives from it by smo
 
 ### Desikan–Killiany DK68
 
-The bundled `comic/web/data/parcels/dk68.json` label vector is derived from the
+The bundled `comicbrain/web/data/parcels/dk68.json` label vector is derived from the
 `aparc_fsa5.csv` fsaverage5 Desikan–Killiany mapping distributed by the ENIGMA Toolbox.
-Comic expands the 10,242-vertex labels to its ico7 fsaverage mesh by nearest-neighbour
+Comicbrain expands the 10,242-vertex labels to its ico7 fsaverage mesh by nearest-neighbour
 assignment without changing parcel identities.
 
 - Source: [MICA-MNI/ENIGMA](https://github.com/MICA-MNI/ENIGMA)
@@ -67,7 +67,7 @@ The ENIGMA BSD 3-Clause text is retained in `licenses/ENIGMA-BSD-3-Clause.txt`.
 ### Schaefer parcellations
 
 The bundled Schaefer 2018 fsaverage parcellations under
-`comic/web/data/parcels/schaefer*` come from the Computational Brain Imaging Group (CBIG),
+`comicbrain/web/data/parcels/schaefer*` come from the Computational Brain Imaging Group (CBIG),
 pinned to `v0.14.3-Update_Yeo2011_Schaefer2018_labelname`.
 
 - Source: [ThomasYeoLab/CBIG](https://github.com/ThomasYeoLab/CBIG)
@@ -79,7 +79,7 @@ own installation and are deliberately excluded from this repository.
 
 ### Neurosynth demonstration maps
 
-The four demonstration NIfTI files in `comic/web/data/defaults/` are Neurosynth
+The four demonstration NIfTI files in `comicbrain/web/data/defaults/` are Neurosynth
 association maps for faces, addiction, default network and language.
 
 - Source: [Neurosynth](https://neurosynth.org/)
@@ -90,7 +90,7 @@ association maps for faces, addiction, default network and language.
 
 ### Three.js
 
-The Three.js r170 module and selected loaders under `comic/web/vendor/three/0.170.0/`
+The Three.js r170 module and selected loaders under `comicbrain/web/vendor/three/0.170.0/`
 are distributed under the MIT licence.
 
 - Source: [mrdoob/three.js](https://github.com/mrdoob/three.js)
@@ -98,7 +98,7 @@ are distributed under the MIT licence.
 
 ### gifenc
 
-`comic/web/vendor/gifenc/gifenc.esm.js` is from gifenc and is distributed under the MIT
+`comicbrain/web/vendor/gifenc/gifenc.esm.js` is from gifenc and is distributed under the MIT
 licence.
 
 - Source: [mattdesl/gifenc](https://github.com/mattdesl/gifenc)
@@ -106,7 +106,7 @@ licence.
 
 ### Computer Modern Unicode
 
-`comic/web/vendor/cm-fonts/cmunrm.woff` is the CMU Serif Roman web font obtained from
+`comicbrain/web/vendor/cm-fonts/cmunrm.woff` is the CMU Serif Roman web font obtained from
 `aaaakshat/cm-web-fonts`. Computer Modern Unicode is distributed under the SIL Open Font
 License 1.1.
 
@@ -117,7 +117,7 @@ License 1.1.
 
 ### NiBabel browser wheel
 
-`comic/web/data/nibabel-5.4.2-py3-none-any.whl` is an unmodified NiBabel wheel used by
+`comicbrain/web/data/nibabel-5.4.2-py3-none-any.whl` is an unmodified NiBabel wheel used by
 the Pyodide browser pipeline. NiBabel is MIT licensed; the wheel contains its full
 copyright and third-party notices.
 
@@ -126,7 +126,7 @@ copyright and third-party notices.
 
 ### Colormap lookup tables
 
-`comic/web/data/colormaps.json` contains sampled lookup tables for continuous Matplotlib
+`comicbrain/web/data/colormaps.json` contains sampled lookup tables for continuous Matplotlib
 colormaps, exported through the `cmap` Python package. The tables retain the provenance
 and terms of their upstream collections.
 

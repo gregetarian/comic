@@ -11,11 +11,11 @@ import trimesh
 import nibabel as nib
 import pytest
 
-from comic.bake import bake_template
-from comic.template import validate_template_alignment
+from comicbrain.bake import bake_template
+from comicbrain.template import validate_template_alignment
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "comic" / "web" / "data"
+DATA = ROOT / "comicbrain" / "web" / "data"
 SPHERE = str(ROOT / "test_sphere.nii.gz")
 PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -88,7 +88,7 @@ def test_render_against_custom_template(tmp_path):
 
     out = tmp_path / "fig.png"
     r = subprocess.run(
-        [sys.executable, "-m", "comic.core", "render", SPHERE, "-o", str(out),
+        [sys.executable, "-m", "comicbrain.core", "render", SPHERE, "-o", str(out),
          "--template", str(tpl), "--grid", "1x1", "--views", "left_lateral",
          "--width", "400", "--height", "320", "--scale", "1", "--no-colorbar"],
         capture_output=True, text=True)

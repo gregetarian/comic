@@ -1,4 +1,4 @@
-# Contributing to Comic
+# Contributing to Comicbrain
 
 Bug reports, documentation corrections and focused pull requests are welcome. For a bug,
 please include the interface used, browser or operating system, input type, coordinate
@@ -29,7 +29,7 @@ Run the fast checks before opening a pull request:
 ```bash
 ruff check .
 pytest -q
-node --test comic/web/core/*.test.js
+node --test comicbrain/web/core/*.test.js
 ```
 
 Some Python tests launch Playwright and require the Chromium installation above. The
@@ -42,18 +42,18 @@ Two constraints prevent the public interfaces from drifting apart.
 
 ### Keep one processing pipeline
 
-`comic/pipeline.py` is the canonical per-input processing code. The browser copy at
-`comic/web/pyodide/pipeline.py` must remain byte-for-byte identical.
+`comicbrain/pipeline.py` is the canonical per-input processing code. The browser copy at
+`comicbrain/web/pyodide/pipeline.py` must remain byte-for-byte identical.
 
-- Edit `comic/pipeline.py`, not the Pyodide copy.
+- Edit `comicbrain/pipeline.py`, not the Pyodide copy.
 - Regenerate the browser copy through the existing bake/synchronisation step.
 - Run `PYTHONPATH=. python tests/test_pyodide_sync.py` after changing the pipeline.
 
 ### Keep one rendering and colour path
 
-`comic/web/` is the sole figure renderer. Scripted output runs that application in
+`comicbrain/web/` is the sole figure renderer. Scripted output runs that application in
 headless Chromium rather than implementing a second Python renderer. Value-to-colour
-normalisation belongs in `comic/web/core/colormap.js`; do not add a parallel Python colour
+normalisation belongs in `comicbrain/web/core/colormap.js`; do not add a parallel Python colour
 path.
 
 Shared source does not make PNG bytes portable across every graphics backend. Tests should
@@ -68,7 +68,7 @@ the relevant provenance and synchronisation tests.
 
 Only assets with redistribution terms compatible with the repository may be committed.
 Update [NOTICE.md](NOTICE.md) whenever a bundled third-party component or dataset changes.
-Atlases that Comic fetches from a user's local installation must remain untracked.
+Atlases that Comicbrain fetches from a user's local installation must remain untracked.
 
 ## Pull requests
 

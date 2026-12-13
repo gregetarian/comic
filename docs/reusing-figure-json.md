@@ -1,6 +1,6 @@
 # Reuse a browser figure with new data
 
-`figure.json` is a reusable Comic display recipe. It records the panel positions and sizes,
+`figure.json` is a reusable Comicbrain display recipe. It records the panel positions and sizes,
 camera rotations, cuts, selected cortical surfaces, overlay colours, thresholds, line
 styling, transparency and output dimensions. Keep scientific input files separately;
 the recipe does not embed them.
@@ -14,14 +14,14 @@ The terminal and Python rendering interfaces use the same Three.js renderer as t
 viewer. They therefore launch Chromium through Playwright in headless mode, capture its
 canvas and close it. Both Playwright and its separate Chromium binary are required.
 
-From a Comic checkout:
+From a Comicbrain checkout:
 
 ```bash
 python -m pip install -e ".[render]"
 python -m playwright install chromium
 ```
 
-Use the same Python environment for `comic render` and for the Python examples below.
+Use the same Python environment for `comicbrain render` and for the Python examples below.
 
 ## 2. Export the recipe from the browser
 
@@ -47,7 +47,7 @@ paths on disk, so replace each filename with its local path when necessary.
 One overlay:
 
 ```bash
-comic render maps/zstat.nii.gz \
+comicbrain render maps/zstat.nii.gz \
   --spec figure.json \
   -o figures/zstat.png \
   --crop content
@@ -56,7 +56,7 @@ comic render maps/zstat.nii.gz \
 Several overlays:
 
 ```bash
-comic render maps/language.nii.gz maps/default_mode.nii.gz maps/faces.nii.gz \
+comicbrain render maps/language.nii.gz maps/default_mode.nii.gz maps/faces.nii.gz \
   --spec figure.json \
   -o figures/networks.png \
   --crop content
@@ -65,7 +65,7 @@ comic render maps/language.nii.gz maps/default_mode.nii.gz maps/faces.nii.gz \
 ### Python
 
 ```python
-import comic as gb
+import comicbrain as gb
 
 gb.render_spec(
     "figure.json",
@@ -88,7 +88,7 @@ Files bind to styles by position:
 | third file | `style.overlays[2]` | third browser overlay row |
 
 Therefore, if the first browser row was purple and the second red, the first file passed to
-`comic render` will be purple and the second will be red. Reordering browser overlay rows
+`comicbrain render` will be purple and the second will be red. Reordering browser overlay rows
 before exporting also changes draw priority where maps overlap.
 
 New exports contain an `inputs` list like this as a reminder:
@@ -112,7 +112,7 @@ For mixed compositions, the browser copies one `--input-json` description per ov
 in the original overlay order. This avoids imposing a volumes-first ordering:
 
 ```bash
-comic render --spec figure.json \
+comicbrain render --spec figure.json \
   --input-json '{"type":"surface","lh":"maps/lh.effect.func.gii","rh":"maps/rh.effect.func.gii","name":"Effect"}' \
   --input-json '{"type":"volume","path":"maps/language.nii.gz","name":"Language"}' \
   --input-json '{"type":"parcel","path":"maps/regions.csv","atlas":"schaefer100_17","name":"Regions"}' \
@@ -127,7 +127,7 @@ volumes, `--surface-map` or `--parcel-values` in one command.
 The Python equivalent takes the same ordered descriptions:
 
 ```python
-import comic as gb
+import comicbrain as gb
 
 gb.render_spec("figure.json", [
     {"type": "surface", "lh": "maps/lh.effect.func.gii",
@@ -148,7 +148,7 @@ For a new recipe with `processingThreshold` metadata, this changes the display c
 and colour gamma while preserving the saved processing cutoff:
 
 ```bash
-comic render maps/language.nii.gz --spec figure.json \
+comicbrain render maps/language.nii.gz --spec figure.json \
   --threshold 3.1 --gamma 1 --crop content -o figures/language.png
 ```
 
@@ -165,7 +165,7 @@ larger batch, reuse one browser process from Python so Chromium starts only once
 
 ```python
 from pathlib import Path
-import comic as gb
+import comicbrain as gb
 
 jobs = {
     "subject-01": ["maps/sub-01_language.nii.gz", "maps/sub-01_dmn.nii.gz"],
@@ -209,10 +209,10 @@ change.
 The JSON supplies the presentation: layout, camera, styling, thresholds, colour limits
 and render dimensions. The input data can change, and explicit overrides can change
 selected settings. If a colour limit was pinned in the browser,
-the same limit is reused; if it was automatic, Comic derives it from each replacement map.
+the same limit is reused; if it was automatic, Comicbrain derives it from each replacement map.
 
 To reproduce a published figure, retain the original data, the JSON, any custom
-template assets, and a pinned Comic release or commit. The shared renderer keeps the display
+template assets, and a pinned Comicbrain release or commit. The shared renderer keeps the display
 semantics aligned, but different WebGL backends may produce small pixel-level differences.
 
 For comparable figures, use maps in the same spatial template and keep the same
@@ -227,7 +227,7 @@ anatomy does not increase that map's underlying resolution.
   recipes without `inputs` remain supported.
 - **Map is empty:** its values do not survive the threshold/cluster cutoff saved in the JSON,
   or the volume is not aligned with the selected template.
-- **Command not found:** activate the environment where Comic was installed.
+- **Command not found:** activate the environment where Comicbrain was installed.
 - **Chromium missing:** run `python -m playwright install chromium` in that environment.
 - **Margins differ:** use `--crop content` to match **Save brain**, or omit it to preserve the
   full Free Canvas dimensions.

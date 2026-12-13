@@ -95,7 +95,7 @@ export function loadAnatomyVolume(base = 'data/', bundle = null) {
     return _anatCache;
 }
 
-// Parcellations (comic/parcels.py bakes these). Same shape as loadAnatomyVolume — memoised
+// Parcellations (comicbrain/parcels.py bakes these). Same shape as loadAnatomyVolume — memoised
 // promise, sidecar JSON + gzipped binary, native DecompressionStream, loud on a missing asset —
 // but keyed by atlas name so several can coexist. ~26–103 kB each, so they are fetched on demand
 // rather than shipped inside the 7 MB cortex GLBs.
@@ -119,7 +119,7 @@ function expandInlineLabels(meta, hemi, sceneModel) {
     if (!geo || !pos)
         throw new Error(`parcellation '${meta.label || ''}' needs the loaded fsaverage cortex to expand ${raw.length} source vertices`);
     if (geo.attributes.position.count !== meta.nverts)
-        throw new Error(`parcellation targets ${meta.nverts} vertices but Comic's ${hemi} cortex has ${geo.attributes.position.count}`);
+        throw new Error(`parcellation targets ${meta.nverts} vertices but Comicbrain's ${hemi} cortex has ${geo.attributes.position.count}`);
 
     const sourceN = meta.sourceNverts || raw.length;
     if (raw.length !== sourceN)
@@ -159,7 +159,7 @@ export function loadParcellation(name, base = 'data/', sceneModel = null) {
             rh = expandInlineLabels(meta, 'rh', sceneModel);
         } else {
             const response = await fetch(`${base}parcels/${name}.bin.gz?${PARCEL_VER}`);
-            if (!response.ok) throw new Error(`parcellation '${name}' is not baked — run: comic parcels bake ${name}`);
+            if (!response.ok) throw new Error(`parcellation '${name}' is not baked — run: comicbrain parcels bake ${name}`);
             const gz = await response.arrayBuffer();
             const buf = await new Response(new Blob([gz]).stream()
                 .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -213,7 +213,7 @@ export async function loadBaseScene(base = 'data/') {
     return { meshes, manifest, templateBundle };
 }
 
-// Alternative cortical meshes (comic/fslr.py bakes data/fslr32k/). A map computed on HCP fs_LR
+// Alternative cortical meshes (comicbrain/fslr.py bakes data/fslr32k/). A map computed on HCP fs_LR
 // 32k is painted on that mesh vertex-for-vertex, so the SHELL it lies on must be that mesh too.
 // One gzipped sidecar holds, per hemisphere, the midthickness and inflated vertices plus the
 // shared faces; the pipeline reads the same file. Returned meshes are tagged exactly like the

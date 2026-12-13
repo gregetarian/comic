@@ -3,8 +3,8 @@
  *
  * FreeSurfer's fsaverage ico meshes are nested: ico5's 10,242 vertices are the first
  * 10,242 vertices of ico7.  A DK68 label vector on fsaverage5 can therefore be expanded
- * onto Comic's ico7 surface by nearest-neighbour assignment in the existing ico7 vertex
- * coordinates.  This mirrors comic.pipeline._upsample_to_template, but runs in-browser.
+ * onto Comicbrain's ico7 surface by nearest-neighbour assignment in the existing ico7 vertex
+ * coordinates.  This mirrors comicbrain.pipeline._upsample_to_template, but runs in-browser.
  *
  * Pure module: no THREE, no DOM.
  */

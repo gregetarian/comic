@@ -10,12 +10,12 @@ import numpy as np
 import pytest
 from nibabel import cifti2
 
-from comic import pipeline as P
-from comic.fslr import FSLR32K_NVERTS, SOURCES
-from comic.inputs import input_descriptors
+from comicbrain import pipeline as P
+from comicbrain.fslr import FSLR32K_NVERTS, SOURCES
+from comicbrain.inputs import input_descriptors
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "comic" / "web" / "data"
+DATA = ROOT / "comicbrain" / "web" / "data"
 N = FSLR32K_NVERTS
 
 
@@ -152,7 +152,7 @@ def test_cifti_input_descriptors():
 
 def test_render_dir_stages_fslr_and_refuses_mixed_meshes(tmp_path):
     import shutil
-    from comic.render import prepare_render_dir
+    from comicbrain.render import prepare_render_dir
     fslr = _gii(tmp_path / "t.L.func.gii", np.ones(N))
     fsavg = _gii(tmp_path / "lh.x.gii", np.ones(10242))
     out = prepare_render_dir(surface_maps=[{"lh": fslr}], threshold=0.5)

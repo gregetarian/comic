@@ -15,7 +15,7 @@ import threading
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parent.parent / "comic" / "web"
+ROOT = Path(__file__).resolve().parent.parent / "comicbrain" / "web"
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):

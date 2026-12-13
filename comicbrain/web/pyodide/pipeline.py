@@ -3,9 +3,9 @@
 This module is the ONE source of the per-upload meshing. It is self-contained
 (numpy / scipy.ndimage / scikit-image / nibabel only — no trimesh/cmap/mne, no
 intra-package imports), so the exact same file runs:
-  - in CPython for the CLI (`comic render` imports it in-process), and
+  - in CPython for the CLI (`comicbrain render` imports it in-process), and
   - in Pyodide for the browser (a byte-identical copy is shipped to web/pyodide/
-    and loaded into the Pyodide FS; see comic/bake.py + web/pyodide/bootstrap.js).
+    and loaded into the Pyodide FS; see comicbrain/bake.py + web/pyodide/bootstrap.js).
 
 The JS engine is the single COLOUR authority (it colourises from the per-vertex
 `aValue` attribute via a colormap LUT), so the pipeline only emits raw geometry
@@ -366,7 +366,7 @@ def load_surface_map(src, filename=None, keep_nan=False):
     # would silently widen float32 to float64 (and uint8 to int32).
     if hasattr(src, 'to_py'):
         src = np.asarray(src.to_py())
-    # An already-computed per-vertex array (e.g. a parcel value table expanded by comic.parcels)
+    # An already-computed per-vertex array (e.g. a parcel value table expanded by comicbrain.parcels)
     # is handed straight through — there is no file to read.
     if isinstance(src, np.ndarray):
         vals = np.ravel(np.array(src, dtype=np.float32))

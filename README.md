@@ -1,12 +1,15 @@
-# Comic
+# Comicbrain
 
 **Compose three-dimensional brain figures in your browser.**
 
-## [Open Comic](https://gregetarian.github.io/comic/)
+## [Open Comicbrain](https://gregetarian.github.io/comic/)
 
 Drop in a 3D NIfTI volume, an fsaverage or HCP fs_LR surface map, or a table containing one
-value per cortical parcel. Comic processes the data locally in your browser and
+value per cortical parcel. Comicbrain processes the data locally in your browser and
 does not upload them to a server. Nothing needs to be installed for ordinary use.
+
+> Comicbrain was released as Comic up to and including version 1.0.0. The `comic` command and `import comic`
+> still work as aliases, so existing scripts and saved figure recipes run unchanged.
 
 ![Several statistical maps, each with its own colourmap, on one glass brain](figures/clusters_example.png)
 
@@ -24,7 +27,7 @@ does not upload them to a server. Nothing needs to be installed for ordinary use
 - Exports high-resolution PNG figures, separate colour bars, animated GIFs and a
   reusable `figure.json` display recipe.
 
-Comic is intended for already-computed human neuroimaging results. It is a figure
+Comicbrain is intended for already-computed human neuroimaging results. It is a figure
 composer, not an analysis, registration or surface-statistics package.
 
 ## Make a figure
@@ -41,7 +44,7 @@ Your input maps are processed on your computer.
 
 The viewer's **Copy CLI** button downloads `figure.json`, which records the layout,
 cameras, cuts, surfaces, colours, thresholds and output size. Keep that file beside
-the original input maps and a pinned Comic release or commit.
+the original input maps and a pinned Comicbrain release or commit.
 
 For scripted or batch rendering, install the optional renderer from a checkout:
 
@@ -51,7 +54,7 @@ cd comic
 python -m pip install -e ".[render]"
 python -m playwright install chromium
 
-comic render zstat.nii.gz --spec figure.json -o figure.png
+comicbrain render zstat.nii.gz --spec figure.json -o figure.png
 ```
 
 The command-line and Python interfaces use the same Three.js application in a
@@ -63,7 +66,7 @@ batch rendering, local serving and troubleshooting.
 
 ## Important limits
 
-- The hosted volume workflow expects 3D maps aligned to MNI152. Comic warns about
+- The hosted volume workflow expects 3D maps aligned to MNI152. Comicbrain warns about
   obvious mismatches but does not register data.
 - Bundled anatomy is a group template, not participant-specific anatomy.
 - Surface projection, smoothing and cut slabs are display operations, not analyses.
@@ -74,17 +77,17 @@ command-line and Python interfaces.
 
 ## Documentation
 
-- [Using Comic](docs/usage.md)
+- [Using Comicbrain](docs/usage.md)
 - [Publication figures and colour scales](docs/publication-figures.md)
 - [Reusing `figure.json`](docs/reusing-figure-json.md)
 - [Methods and implementation](METHODS.md)
 - [Contributing](CONTRIBUTING.md)
 - [Preparing a release and archive](docs/release-preparation.md)
 
-Comic is original open-source software released under the [MIT License](LICENSE).
+Comicbrain is original open-source software released under the [MIT License](LICENSE).
 Bundled third-party software and data retain the terms recorded in
 [NOTICE.md](NOTICE.md). Citation metadata are provided in
 [CITATION.cff](CITATION.cff).
 
-Comic is free and always will be. If it saved you an afternoon of fiddling with
+Comicbrain is free and always will be. If it saved you an afternoon of fiddling with
 figures, you can [buy me a coffee](https://buymeacoffee.com/semilanceata).

@@ -1,7 +1,7 @@
 """Parcellation assets: annot normalisation, value-table expansion, and the new style keys.
 
-The baked-asset tests are skipped when comic/web/data/parcels is empty, so a fresh clone that has
-not run `comic parcels bake` still passes; the pure-logic tests always run.
+The baked-asset tests are skipped when comicbrain/web/data/parcels is empty, so a fresh clone that has
+not run `comicbrain parcels bake` still passes; the pure-logic tests always run.
 """
 import gzip
 import json
@@ -10,10 +10,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from comic import parcels as P
-from comic.spec import validate
+from comicbrain import parcels as P
+from comicbrain.spec import validate
 
-PARCELS = Path(__file__).resolve().parent.parent / "comic" / "web" / "data" / "parcels"
+PARCELS = Path(__file__).resolve().parent.parent / "comicbrain" / "web" / "data" / "parcels"
 
 
 def _baked():
@@ -33,7 +33,7 @@ def _baked():
 def _any_atlas():
     names = sorted(_baked())
     if not names:
-        pytest.skip("no parcellations baked (run: comic parcels bake)")
+        pytest.skip("no parcellations baked (run: comicbrain parcels bake)")
     return names[0]
 
 

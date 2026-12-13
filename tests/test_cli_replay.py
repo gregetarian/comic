@@ -5,8 +5,8 @@ import importlib
 
 import pytest
 
-from comic.core import cli
-from comic.render import build_layout
+from comicbrain.core import cli
+from comicbrain.render import build_layout
 
 
 @pytest.fixture
@@ -14,7 +14,7 @@ def command(tmp_path, monkeypatch):
     captured = {}
     def render(nifti, out, **kwargs):
         captured.update(nifti=nifti, out=out, **kwargs)
-    monkeypatch.setattr(importlib.import_module('comic.render'), 'render_to_png', render)
+    monkeypatch.setattr(importlib.import_module('comicbrain.render'), 'render_to_png', render)
     spec = {'layout': build_layout('1x1', ['dorsal']),
             'style': {'colormap': 'Purples', 'gamma': 1,
                       'overlays': [{'gamma': .2, 'positiveOnly': True, 'threshold': 4, 'clim': [0, 21],
@@ -81,7 +81,7 @@ def test_blank_threshold_slot_in_bare_recipe_inherits_default(command):
 
 def test_style_file_defaults_survive_and_explicit_flags_broadcast(tmp_path, monkeypatch):
     captured = {}
-    monkeypatch.setattr(importlib.import_module('comic.render'), 'render_to_png',
+    monkeypatch.setattr(importlib.import_module('comicbrain.render'), 'render_to_png',
                         lambda *a, **kw: captured.update(kw))
     path = tmp_path / 'style.json'
     path.write_text(json.dumps({'colormap': 'Greens', 'threshold': 5,
@@ -101,7 +101,7 @@ def test_style_file_defaults_survive_and_explicit_flags_broadcast(tmp_path, monk
 def test_parallel_render_servers_keep_their_own_assets(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     from urllib.request import urlopen
-    from comic.render import _serve_dir
+    from comicbrain.render import _serve_dir
     roots = []
     for i in range(4):
         root = tmp_path / str(i)

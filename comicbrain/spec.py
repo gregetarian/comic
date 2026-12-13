@@ -2,7 +2,7 @@
 mirroring web/core/config-schema.js:validateConfig so a hand-authored or notebook-built
 spec fails LOUDLY the same way the browser would — never a silent degrade.
 
-`comic render --spec` and the (M5) notebook API both run a spec through validate()
+`comicbrain render --spec` and the (M5) notebook API both run a spec through validate()
 before handing it to the engine, so the three front-ends agree on what a valid figure is.
 """
 
@@ -163,4 +163,4 @@ def validate_input_count(spec, n, *, volume_only=False):
         names = ", ".join(f"{x.get('slot')}:{x.get('name')}" for x in inputs if isinstance(x, dict))
         raise ValueError(f"figure.json expects {len(inputs)} input(s) ({names}); received {n}")
     if volume_only and any(x.get("type", "volume") != "volume" for x in inputs):
-        raise ValueError("comic.render_spec currently accepts volume slots only; use `comic render --surface-map ... --spec figure.json` for native surface inputs")
+        raise ValueError("comicbrain.render_spec currently accepts volume slots only; use `comicbrain render --surface-map ... --spec figure.json` for native surface inputs")

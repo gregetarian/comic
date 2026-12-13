@@ -5,11 +5,11 @@ from pathlib import Path
 
 import numpy as np
 
-from comic import pipeline as P
-from comic.render import _wants_surface
+from comicbrain import pipeline as P
+from comicbrain.render import _wants_surface
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "comic" / "web" / "data"
+DATA = ROOT / "comicbrain" / "web" / "data"
 DEF = DATA / "defaults"
 
 
@@ -66,7 +66,7 @@ def test_negative_cortical_values_survive_surface_projection(tmp_path):
 
 
 def test_surface_render_is_nonblank_and_differs_from_voxel():
-    import comic as gb
+    import comicbrain as gb
     kw = dict(views=["left_lateral"], grid="1x1", width=400, height=320, scale=1, colorbar=False)
     surf = gb.render(str(DEF / "faces.nii.gz"), voxels="surface", **kw)
     vox = gb.render(str(DEF / "faces.nii.gz"), voxels="smooth", **kw)
@@ -147,7 +147,7 @@ def test_process_surface_rejects_non_fsaverage_vertex_count():
 
 
 def test_prepare_render_dir_stages_surface_only_overlay():
-    from comic.render import prepare_render_dir
+    from comicbrain.render import prepare_render_dir
     d = Path(tempfile.mkdtemp())
     try:
         _synth_mgh(d / "lh.mgh"); _synth_mgh(d / "rh.mgh")
@@ -184,7 +184,7 @@ def test_fslr_map_renders_on_fslr_shell_with_grey_no_data(tmp_path):
     import gzip
     import nibabel as nib
     from PIL import Image
-    from comic.render import build_layout, render_to_png
+    from comicbrain.render import build_layout, render_to_png
     layout = json.loads((DATA / "fslr32k" / "cortex.json").read_text())
     raw = gzip.decompress((DATA / "fslr32k" / "cortex.bin.gz").read_bytes())
     off, ln = layout["lh"]["pial"]

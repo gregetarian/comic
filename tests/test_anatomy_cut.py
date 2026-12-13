@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "comic" / "web" / "data"
+DATA = ROOT / "comicbrain" / "web" / "data"
 
 
 def test_anatomy_asset_present_and_shaped():

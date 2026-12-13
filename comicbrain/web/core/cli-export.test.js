@@ -22,10 +22,10 @@ const volume = (name = 'map.nii.gz', threshold = 2.3) => ({
     src: { file: { name }, threshold }, meta: { name, threshold },
 });
 const commandFrom = (text) => text.split('\n\n# Terminal (ready to run):\n')[1].split('\n\n# Python equivalent:')[0];
-// Parse the generated command with a real POSIX shell. The fake `comic` only prints argv;
+// Parse the generated command with a real POSIX shell. The fake `comicbrain` only prints argv;
 // any unwanted interpolation in a filename changes the arguments and fails assertions.
 const shellArgs = (command) => execFileSync('/bin/sh', ['-c',
-    'comic() { printf "%s\\000" "$@"; }; ' + command], { encoding: 'utf8' }).split('\0').slice(0, -1);
+    'comicbrain() { printf "%s\\000" "$@"; }; ' + command], { encoding: 'utf8' }).split('\0').slice(0, -1);
 
 test('simple-grid export preserves full style, template, legends and view without flag translation', () => {
     const config = gridConfig();
@@ -122,7 +122,7 @@ test('POSIX command preserves special filenames and option-like positional paths
 test('exports without overlay data do not download an empty recipe or invent an input command', () => {
     assert.equal(usesFigureSpec(gridConfig(), []), false);
     assert.equal(buildInputDescriptors([]).length, 0);
-    assert.doesNotMatch(buildRenderText({ config: gridConfig(), overlays: [] }), /comic render/);
+    assert.doesNotMatch(buildRenderText({ config: gridConfig(), overlays: [] }), /comicbrain render/);
 });
 
 

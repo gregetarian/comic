@@ -6,7 +6,7 @@ diff 0.0, and the pial/white/inflated GLBs share one index buffer). So ONE label
 pial, white and inflated simultaneously, and the browser can attach it to the already-loaded
 cortex geometries without re-baking any mesh.
 
-Asset layout, one directory per install (`comic/web/data/parcels/`):
+Asset layout, one directory per install (`comicbrain/web/data/parcels/`):
     index.json          {version, atlases: {name: {label, nparcels, source, license, ...}}}
     <name>.json         {nverts, dtype, lh:[off,len], rh:[off,len], names, colors, networks}
     <name>.bin.gz       gzip(int16 lh labels ++ int16 rh labels)
@@ -19,7 +19,7 @@ the corpus callosum when two atlases are compared.
 
 Licensing drives where each atlas comes from. Schaefer is MIT (CBIG) and ships in the repo.
 DK68 ships from the BSD-3-Clause ENIGMA Toolbox as an fsaverage5 label vector and is expanded
-to ico7 by nearest-neighbour using Comic's baked fsaverage surface. FreeSurfer's own atlas files
+to ico7 by nearest-neighbour using Comicbrain's baked fsaverage surface. FreeSurfer's own atlas files
 and Glasser are fetched on demand into the same directory and git-ignored.
 """
 

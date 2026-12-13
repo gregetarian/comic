@@ -1,6 +1,6 @@
 /**
  * Unit tests for the pure scene helpers extracted from scene/asset-loader.js and
- * scene/renderer.js. No THREE, no DOM. Run with:  node --test  (from comic/web/core/)
+ * scene/renderer.js. No THREE, no DOM. Run with:  node --test  (from comicbrain/web/core/)
  * These guard the mesh taxonomy, the render-layer scheme, and the byte→typed-array
  * reconstruction that all three overlay-loading paths share.
  */

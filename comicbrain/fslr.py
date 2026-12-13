@@ -2,12 +2,12 @@
 
 Maps computed on the HCP "grayordinate" surface (GIFTI ``.func.gii`` / CIFTI ``.dscalar.nii``)
 index the fs_LR mesh, whose vertices have no simple relation to fsaverage. Rather than resample
-such maps, Comic ships the fs_LR mesh itself and paints them vertex-for-vertex.
+such maps, Comicbrain ships the fs_LR mesh itself and paints them vertex-for-vertex.
 
 One asset serves both runtimes: ``web/data/fslr32k/cortex.bin.gz`` + ``cortex.json``.
 
     per hemisphere:  pial          float32 (n, 3)   group-average MIDTHICKNESS, MNI152 world mm
-                     inflated      float32 (n, 3)   Comic's in-place inflation of that surface
+                     inflated      float32 (n, 3)   Comicbrain's in-place inflation of that surface
                      veryinflated  float32 (n, 3)   the same, taken much further (sulci gone)
                      faces         uint32  (m, 3)
 
@@ -18,7 +18,7 @@ as the fsaverage one is (Laplacian smoothing, rescaled about the centroid), so i
 space and volumes still line up with them. The HCP's own inflated surfaces are centred on the
 origin per hemisphere and would not.
 
-Run:  python -m comic.fslr          (maintainer task; needs the [bake] extra and network access)
+Run:  python -m comicbrain.fslr          (maintainer task; needs the [bake] extra and network access)
 """
 
 import gzip

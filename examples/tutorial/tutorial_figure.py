@@ -1,9 +1,9 @@
-"""Build the tutorial figure: eight Comic calls, each printed above the image it produced.
+"""Build the tutorial figure: eight Comicbrain calls, each printed above the image it produced.
 
 Every panel pairs a snippet with its output. The snippets are not transcribed by hand: this
 script RUNS the exact text shown in the figure (shell commands through bash, Python through the
 interpreter) in a scratch directory holding the tutorial inputs, then lays the code, the rendered
-brain and its colour bar out on one page with headless Chromium, the browser Comic already uses.
+brain and its colour bar out on one page with headless Chromium, the browser Comicbrain already uses.
 A snippet that stops working therefore breaks the figure build instead of going stale in print.
 
     python examples/tutorial/make_inputs.py       # once: derive the surface and parcel inputs
@@ -29,13 +29,13 @@ INPUTS = HERE / "inputs"
 # (letter, title, language, snippet, output stems). The snippet is executed exactly as written.
 PANELS = [
     ("a", "A volume in MNI152 space", "bash", """\
-comic render language.nii.gz \\
+comicbrain render language.nii.gz \\
   --threshold 4 --positive-only \\
   --grid 1x3 --views left_lateral,anterior,dorsal \\
   --crop content -o volume.png""", ["volume"]),
 
     ("b", "Three maps, each with its own colour scale", "bash", """\
-comic render faces.nii.gz language.nii.gz \\
+comicbrain render faces.nii.gz language.nii.gz \\
   default_network.nii.gz \\
   --cmap Purples,YlGnBu,Reds --threshold 4 -k 100 \\
   --voxels smooth \\
@@ -43,14 +43,14 @@ comic render faces.nii.gz language.nii.gz \\
   --crop content -o overlays.png""", ["overlays"]),
 
     ("c", "A volume projected onto the cortical surface", "bash", """\
-comic render faces.nii.gz \\
+comicbrain render faces.nii.gz \\
   --voxels surface --threshold 4 --positive-only \\
   --cmap Purples --grid 1x3 \\
   --views cortex_subcort_l,cortex_subcort_rm,ventral \\
   --crop content -o projected.png""", ["projected"]),
 
     ("d", "A native fsaverage surface map (GIFTI)", "bash", """\
-comic render --surface-map \\
+comicbrain render --surface-map \\
   lh=lh.default_network.func.gii,rh=rh.default_network.func.gii \\
   --threshold 3 --cmap YlOrRd --no-edges \\
   --surface-base '#eeeeee' \\
@@ -58,7 +58,7 @@ comic render --surface-map \\
   --crop content -o fsaverage.png""", ["fsaverage"]),
 
     ("e", "One value per atlas region (Desikan\u2013Killiany table)", "bash", """\
-comic render \\
+comicbrain render \\
   --parcel-values default_network_dk68.csv \\
   --parcel-atlas dk68 --cmap viridis --no-edges \\
   --border-color '#ffffff' \\
@@ -66,7 +66,7 @@ comic render \\
   --crop content -o parcels.png""", ["parcels"]),
 
     ("f", "An HCP fs_LR 32k map (CIFTI) on its native mesh", "bash", """\
-comic render language.dscalar.nii \\
+comicbrain render language.dscalar.nii \\
   --surface veryinflated \\
   --threshold 3 --positive-only --cmap YlGnBu \\
   --no-edges --surface-base '#eeeeee' \\
@@ -74,7 +74,7 @@ comic render language.dscalar.nii \\
   --crop content -o fslr.png""", ["fslr"]),
 
     ("g", "The same renderer from Python", "python", """\
-import comic as gb
+import comicbrain as gb
 
 fig = gb.render(
     "language.nii.gz",
@@ -86,7 +86,7 @@ fig = gb.render(
 fig.save("python.png")""", ["python"]),
 
     ("h", "A batch of figures from one browser session", "python", """\
-import comic as gb
+import comicbrain as gb
 
 look = dict(
     grid="1x3", threshold=4, positiveOnly=True,
@@ -118,7 +118,7 @@ pre { margin: 0; padding: 1.5mm 1.8mm; background: #f4f4f1; border-left: .5mm so
       white-space: pre; overflow: hidden; }
 .k { color: #8a3b00; }            /* flags and keywords */
 .s { color: #0b5d2a; }            /* strings */
-.c { color: #1d4f91; font-weight: 600; }   /* the command / the comic calls */
+.c { color: #1d4f91; font-weight: 600; }   /* the command / the comicbrain calls */
 .out { margin-top: auto; padding-top: 1.2mm; display: flex; flex-direction: column; align-items: center; }
 .out img.brain { width: 100%; height: auto; display: block; }
 .out img.bar { width: 32mm; height: auto; margin-top: .4mm; }
@@ -133,7 +133,7 @@ def highlight(code, language):
     if language == "bash":
         text = re.sub(r"('[^']*')", r'<span class="s">\1</span>', text)
         text = re.sub(r"(?<![\w-])(--?[a-zA-Z][\w-]*)", r'<span class="k">\1</span>', text)
-        return re.sub(r"^(comic render)", r'<span class="c">\1</span>', text, flags=re.M)
+        return re.sub(r"^(comicbrain render)", r'<span class="c">\1</span>', text, flags=re.M)
     text = re.sub(r'("[^"\n]*")', r'<span class="s">\1</span>', text)
     text = re.sub(r"\b(import|as|with|for|in|True|False|None)\b", r'<span class="k">\1</span>', text)
     return re.sub(r"\b(gb\.\w+|fig\.\w+)", r'<span class="c">\1</span>', text)
@@ -160,7 +160,7 @@ def build_html(work, panels):
         letter = chr(ord("A") + index)
         shots = []
         for stem in stems:
-            bar = work / f"{stem}_colorbars.png"      # Comic writes the legend beside the brain
+            bar = work / f"{stem}_colorbars.png"      # Comicbrain writes the legend beside the brain
             legend = f'<img class="bar" src="{data_uri(bar.read_bytes())}">' if bar.exists() else ""
             shots.append(f'<div class="shot"><img class="brain" src="{data_uri((work / f"{stem}.png").read_bytes())}">'
                          f'{legend}</div>')

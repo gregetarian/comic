@@ -1,6 +1,6 @@
 """Headless-browser smoke test: prove the in-browser Pyodide pipeline works.
 
-Serves the single `comic/web/` application over HTTP, loads `smoketest.html` in Chromium
+Serves the single `comicbrain/web/` application over HTTP, loads `smoketest.html` in Chromium
 (which boots Pyodide, installs numpy/scipy/scikit-image + nibabel from CDN, runs
 pipeline.py on test_sphere.nii.gz), then asserts the result matches the ground truth
 captured from the native Python pipeline.
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parent.parent / "comic" / "web"  # the single viewer
+ROOT = Path(__file__).resolve().parent.parent / "comicbrain" / "web"  # the single viewer
 
 # Ground truth from the native pipeline on test_sphere.nii.gz (see bake/validation).
 GT = {

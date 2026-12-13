@@ -8,7 +8,7 @@
  * they are all accepted; what is NOT accepted is guessing when the answer is genuinely ambiguous
  * (see inferAtlas).
  *
- * The CLI's equivalent lives in comic/parcels.py (`load_value_table`). The two are deliberately
+ * The CLI's equivalent lives in comicbrain/parcels.py (`load_value_table`). The two are deliberately
  * separate implementations — one runs in Python before Pyodide exists, the other in the browser —
  * but they must agree on the rules, so both are unit-tested against the same cases.
  */
@@ -122,7 +122,7 @@ export function valuesToVertexMaps(values, atlas) {
 }
 
 /** Map a table keyed by region NAME onto parcel order, tolerating the bilateral-name case.
- *  Mirrors comic/parcels.py:_match_regions — a FreeSurfer atlas spells a region identically in
+ *  Mirrors comicbrain/parcels.py:_match_regions — a FreeSurfer atlas spells a region identically in
  *  both hemispheres, so a bare name applies to both; lh_/rh_ (or _lh/_rh) selects one. */
 export function namedValuesToParcelOrder(names, values, atlas) {
     const out = new Float32Array(atlas.names.length);

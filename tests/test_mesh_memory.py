@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from comic import pipeline as P
+from comicbrain import pipeline as P
 
 AFF_2MM = np.diag([2.0, 2.0, 2.0, 1.0])   # 2 mm iso -> zoom = 4 -> 64x upsample per component
 

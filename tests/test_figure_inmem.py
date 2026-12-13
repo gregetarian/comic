@@ -1,4 +1,4 @@
-"""In-memory inputs to the notebook API (`comic.figure.render`).
+"""In-memory inputs to the notebook API (`comicbrain.figure.render`).
 
 Browser-free: exercises only the `_to_paths` materialization that lets `gb.render`
 accept a nibabel image or an (array, affine) pair as well as a path. The actual
@@ -9,7 +9,7 @@ import os
 import numpy as np
 import nibabel as nib
 
-from comic.figure import _to_paths
+from comicbrain.figure import _to_paths
 
 
 def _mni_image():

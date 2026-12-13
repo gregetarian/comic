@@ -15,9 +15,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from comic.render import render_to_png
+from comicbrain.render import render_to_png
 
-ROOT = Path(__file__).resolve().parent.parent / "comic" / "web"
+ROOT = Path(__file__).resolve().parent.parent / "comicbrain" / "web"
 SHOTS = Path(__file__).resolve().parent / "shots"
 SHOTS.mkdir(exist_ok=True)
 

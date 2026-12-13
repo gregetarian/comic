@@ -1,13 +1,13 @@
-# Comic methods
+# Comicbrain methods
 
-This document describes how Comic turns already-computed neuroimaging results into
+This document describes how Comicbrain turns already-computed neuroimaging results into
 figures. It is intended to make the scientific and computational behaviour inspectable
 without reproducing every implementation detail. The source code and tests remain the
 authoritative specification.
 
 ## Scope
 
-Comic is a visualisation tool. It does not estimate statistical models, correct for
+Comicbrain is a visualisation tool. It does not estimate statistical models, correct for
 multiple comparisons, register images, or convert a 4D time series into a result map.
 Thresholds, cluster cut-offs, smoothing and surface projection affect the display only.
 
@@ -17,17 +17,17 @@ available through the command-line and Python interfaces.
 
 ## One processing pipeline and one renderer
 
-Comic has one per-input Python pipeline (`comic/pipeline.py`) and one Three.js renderer
-(`comic/web/`). They are used through three interfaces:
+Comicbrain has one per-input Python pipeline (`comicbrain/pipeline.py`) and one Three.js renderer
+(`comicbrain/web/`). They are used through three interfaces:
 
 | Interface | Processing | Rendering |
 |---|---|---|
 | Hosted viewer | `pipeline.py` in Pyodide | WebGL in the user's browser |
-| `comic open` | `pipeline.py` in Pyodide | WebGL in the user's browser |
+| `comicbrain open` | `pipeline.py` in Pyodide | WebGL in the user's browser |
 | CLI and Python API | `pipeline.py` in CPython | WebGL in headless Chromium |
 
-The browser ships a byte-for-byte copy of `comic/pipeline.py` at
-`comic/web/pyodide/pipeline.py`. A test prevents the two files from drifting. Both
+The browser ships a byte-for-byte copy of `comicbrain/pipeline.py` at
+`comicbrain/web/pyodide/pipeline.py`. A test prevents the two files from drifting. Both
 processing routes pass geometry arrays and a declarative figure configuration to the
 same JavaScript renderer.
 
@@ -44,7 +44,7 @@ backends.
 
 ### Volumes
 
-Comic accepts a 3D NIfTI image from a file path, browser upload, in-memory nibabel image,
+Comicbrain accepts a 3D NIfTI image from a file path, browser upload, in-memory nibabel image,
 or an array with an affine through the Python API. Singleton dimensions are removed; a
 genuine 4D image is rejected. NaN and infinite values are replaced with zero before
 thresholding and colour-limit estimation.
@@ -103,7 +103,7 @@ compare the cortical surface with the anatomical footprint and reject bundles th
 the configured tolerance.
 
 Custom bundles must provide mutually aligned surfaces, anatomy, segmentation and maps.
-In volume-only mode Comic omits the anatomical shell and renders a volume in its own world
+In volume-only mode Comicbrain omits the anatomical shell and renders a volume in its own world
 coordinates.
 
 ## Volume processing
@@ -216,7 +216,7 @@ To reproduce a published figure, retain:
 - the original input data;
 - `figure.json`;
 - any custom template assets; and
-- a tagged Comic release or exact commit.
+- a tagged Comicbrain release or exact commit.
 
 Small raster differences may still occur across WebGL implementations. Scientific
 comparisons should rely on the saved inputs and configuration rather than PNG hashes.
@@ -224,7 +224,7 @@ comparisons should rely on the saved inputs and configuration rather than PNG ha
 ## Outputs
 
 The browser exports the brain canvas and colour bars separately so legends do not shrink
-the panels. The CLI follows the same convention. Comic can also write vector SVG colour
+the panels. The CLI follows the same convention. Comicbrain can also write vector SVG colour
 bars, turntable frame sequences and animated GIFs.
 
 ## Validation
@@ -248,17 +248,17 @@ manual inspection of intentional visual changes.
 
 | Path | Responsibility |
 |---|---|
-| `comic/pipeline.py` | Input loading, clustering, classification and meshing |
-| `comic/arrays.py` | Binary geometry hand-off for scripted rendering |
-| `comic/figure.py` | Public Python and notebook API |
-| `comic/render.py` | Layouts, headless Chromium sessions and output capture |
-| `comic/spec.py` | Figure specification validation |
-| `comic/parcels.py` | Atlas assets and parcel-value matching |
-| `comic/template.py` | Template manifest and alignment checks |
-| `comic/web/` | Interactive application and the sole Three.js renderer |
+| `comicbrain/pipeline.py` | Input loading, clustering, classification and meshing |
+| `comicbrain/arrays.py` | Binary geometry hand-off for scripted rendering |
+| `comicbrain/figure.py` | Public Python and notebook API |
+| `comicbrain/render.py` | Layouts, headless Chromium sessions and output capture |
+| `comicbrain/spec.py` | Figure specification validation |
+| `comicbrain/parcels.py` | Atlas assets and parcel-value matching |
+| `comicbrain/template.py` | Template manifest and alignment checks |
+| `comicbrain/web/` | Interactive application and the sole Three.js renderer |
 
 ## Data and software provenance
 
-Comic's original source code is MIT licensed. Bundled third-party code, fonts, template
+Comicbrain's original source code is MIT licensed. Bundled third-party code, fonts, template
 data, atlas data and demonstration maps retain their own terms. Their sources and licences
 are listed in [NOTICE.md](NOTICE.md).

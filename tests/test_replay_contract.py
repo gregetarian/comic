@@ -11,10 +11,10 @@ import subprocess
 
 import pytest
 
-import comic as gb
-from comic import figure as figure_module
-from comic.inputs import input_descriptors, input_names, processing_thresholds, validate_input_types
-from comic.render import VIEWS, _render_config, _wants_surface, build_layout, to_volume_layout
+import comicbrain as gb
+from comicbrain import figure as figure_module
+from comicbrain.inputs import input_descriptors, input_names, processing_thresholds, validate_input_types
+from comicbrain.render import VIEWS, _render_config, _wants_surface, build_layout, to_volume_layout
 
 
 class StubSession:
@@ -222,7 +222,7 @@ def test_named_paired_views_match_browser_and_do_not_force_surface_projection():
     root = Path(__file__).resolve().parents[1]
     completed = subprocess.run(
         [node, "--input-type=module", "-e",
-         "import {VIEWS} from './comic/web/core/views.js'; console.log(JSON.stringify(VIEWS));"],
+         "import {VIEWS} from './comicbrain/web/core/views.js'; console.log(JSON.stringify(VIEWS));"],
         cwd=root, capture_output=True, text=True, check=True,
     )
     browser = json.loads(completed.stdout)
@@ -248,8 +248,8 @@ def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     # constants. This catches future changes to either the selected preset or style.
     script = """
         import fs from 'node:fs';
-        import {resolveConfig} from './comic/web/core/presets.js';
-        const rc = JSON.parse(fs.readFileSync('./comic/web/data/render-config.json'));
+        import {resolveConfig} from './comicbrain/web/core/presets.js';
+        const rc = JSON.parse(fs.readFileSync('./comicbrain/web/data/render-config.json'));
         console.log(JSON.stringify(resolveConfig(rc.preset, {style: rc.style})));
     """
     completed = subprocess.run([node, "--input-type=module", "-e", script], cwd=root,
@@ -263,7 +263,7 @@ def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     # Normalize the staged CLI config through the real JS defaults, as headless
     # startup does, so inherited fields are compared as well as explicit fields.
     normalize = """
-        import {normalizeConfig} from './comic/web/core/config-schema.js';
+        import {normalizeConfig} from './comicbrain/web/core/config-schema.js';
         console.log(JSON.stringify(normalizeConfig(JSON.parse(process.argv[1])).style));
     """
     completed = subprocess.run([node, "--input-type=module", "-e", normalize, json.dumps(default)],

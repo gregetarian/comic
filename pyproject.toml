@@ -1,5 +1,5 @@
 [project]
-name = "comic"
+name = "comicbrain"
 version = "1.0.0"
 description = "Browser-based and scriptable composer for reproducible 3D neuroimaging figures"
 readme = "README.md"
@@ -18,9 +18,9 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Visualization",
 ]
-# Runtime deps = the per-upload pipeline only (comic/pipeline.py; also runs in
+# Runtime deps = the per-upload pipeline only (comicbrain/pipeline.py; also runs in
 # Pyodide). trimesh/mne/cmap are needed ONLY to re-bake the fsaverage template assets
-# (comic bake) → the [bake] extra.
+# (comicbrain bake) → the [bake] extra.
 dependencies = [
     "nibabel>=5.0",
     "numpy>=1.24",
@@ -31,13 +31,14 @@ dependencies = [
 [project.optional-dependencies]
 # Re-bake the template assets into web/data/ (one-time / maintainer).
 bake = ["trimesh>=4.0", "mne>=1.5", "cmap>=0.1"]
-# Headless PNG rendering (`comic render`). After install, run:
+# Headless PNG rendering (`comicbrain render`). After install, run:
 #   python -m playwright install chromium
 render = ["playwright>=1.40"]
 dev = ["pytest", "pytest-xdist", "Pillow", "ruff"]
 
 [project.scripts]
-comic = "comic.core:cli"
+comicbrain = "comicbrain.core:cli"
+comic = "comicbrain.core:cli"    # the short alias, and the name before the rename
 
 [project.urls]
 Homepage = "https://gregetarian.github.io/comic/"
@@ -58,13 +59,13 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["comic*"]
+include = ["comicbrain*", "comic"]    # `comic` is the import alias kept from before the rename
 
 # Ship the single web viewer (engine + baked assets) alongside the Python package, so
-# `comic render`/`open` serve the SAME files GitHub Pages deploys. The .py under
+# `comicbrain render`/`open` serve the SAME files GitHub Pages deploys. The .py under
 # web/pyodide/ ship as data (the browser fetches them into Pyodide), not as modules.
 [tool.setuptools.package-data]
-comic = [
+comicbrain = [
     "web/**/*.js", "web/**/*.html", "web/**/*.json", "web/**/*.png", "web/**/*.css",
     "web/**/*.glb", "web/**/*.bin", "web/**/*.gz", "web/**/*.whl",
     "web/**/*.py", "web/**/*.nii.gz", "web/**/*.woff", "web/vendor/VERSION",

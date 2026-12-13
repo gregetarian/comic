@@ -12,8 +12,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from comic import pipeline as P
-from comic.arrays import write_overlay_arrays
+from comicbrain import pipeline as P
+from comicbrain.arrays import write_overlay_arrays
 
 # Ground truth from the in-browser smoketest on test_sphere.nii.gz @ threshold 2.3.
 GT_BLOCKY = {'lh_cortex': 248, 'rh_cortex': 128, 'subcort_l': 144, 'subcort_r': 104}
@@ -22,8 +22,8 @@ GT_MAXABS, GT_MAXCLU, GT_DIVERGING = 4.58, 81, False
 
 
 def test_pipeline_parity():
-    aseg_gz = ROOT / 'comic/web/data/aseg_uint8.bin.gz'
-    aseg_json = ROOT / 'comic/web/data/aseg.json'
+    aseg_gz = ROOT / 'comicbrain/web/data/aseg_uint8.bin.gz'
+    aseg_json = ROOT / 'comicbrain/web/data/aseg.json'
     nifti = ROOT / 'test_sphere.nii.gz'
 
     P.init_aseg(aseg_gz.read_bytes(), aseg_json.read_text())

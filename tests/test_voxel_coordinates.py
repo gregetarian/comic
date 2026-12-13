@@ -6,7 +6,7 @@ import nibabel as nib
 import numpy as np
 import pytest
 
-from comic import pipeline as P
+from comicbrain import pipeline as P
 
 
 def _affine(linear):

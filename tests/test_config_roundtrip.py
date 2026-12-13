@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-import comic as gb
-from comic import spec
+import comicbrain as gb
+from comicbrain import spec
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -70,7 +70,7 @@ def test_cli_rejects_wrong_declared_input_count_before_loading_data(tmp_path):
     recipe = tmp_path / "figure.json"
     recipe.write_text(json.dumps(exported))
     result = subprocess.run(
-        [sys.executable, "-m", "comic.core", "render", "only-one.nii.gz",
+        [sys.executable, "-m", "comicbrain.core", "render", "only-one.nii.gz",
          "--spec", str(recipe), "-o", str(tmp_path / "out.png")],
         capture_output=True, text=True,
     )

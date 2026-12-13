@@ -100,15 +100,15 @@ export function buildRenderText({ config, overlays = [] }) {
         : inputs.map((d) => `--input-json ${q(JSON.stringify(d))}`).join(' ');
     const pythonInputs = volumeOnly ? inputs.map((d) => d.path) : inputs;
     const notes = [
-        '# Comic browser figure -> reproducible PNG',
+        '# Comicbrain browser figure -> reproducible PNG',
         '# figure.json stores the complete layout, style, template, render size and legend settings.',
         '# Keep figure.json beside this command. Replace source filenames with local paths if needed.',
         '# Inputs bind to style slots in the displayed order; native surfaces and parcel tables keep their own routes.',
         '# Original processing thresholds are saved separately from the current display thresholds.',
     ];
-    const cmd = `comic render ${args} --spec figure.json -o glassbrain.png --crop content`;
+    const cmd = `comicbrain render ${args} --spec figure.json -o glassbrain.png --crop content`;
     const py = `# gb.render_spec("figure.json", ${JSON.stringify(pythonInputs)}, crop="content").save("glassbrain.png")`;
     return notes.join('\n') + '\n\n# Terminal (ready to run):\n' + cmd
-        + '\n\n# Python equivalent:\n# import comic as gb\n' + py
+        + '\n\n# Python equivalent:\n# import comicbrain as gb\n' + py
         + '\n\n# ---- figure.json (also downloaded separately) ----\n' + JSON.stringify(spec, null, 2) + '\n';
 }

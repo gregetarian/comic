@@ -1,6 +1,6 @@
 """Guard: an uploaded volume that is clearly NOT in MNI152 space must raise a LOUD warning
 (placement + aseg region classification silently assume MNI), while real MNI stat maps pass
-without a peep. The check lives in comic.pipeline._warn_if_not_mni and runs inside load_stat_map.
+without a peep. The check lives in comicbrain.pipeline._warn_if_not_mni and runs inside load_stat_map.
 """
 import sys
 import tempfile
@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from comic import pipeline as P
+from comicbrain import pipeline as P
 
 MNI_MSG = "does not look like MNI152 space"
 
@@ -57,10 +57,10 @@ def test_real_mni_fixtures_do_not_warn():
     # Every bundled MNI152 fixture must load silently — the guard must not false-alarm.
     fixtures = [
         _find("test_sphere.nii.gz"),
-        _find("comic/web/data/defaults/language.nii.gz"),
-        _find("comic/web/data/defaults/default_network.nii.gz"),
-        _find("comic/web/data/defaults/faces.nii.gz"),
-        _find("comic/web/data/defaults/addiction.nii.gz"),
+        _find("comicbrain/web/data/defaults/language.nii.gz"),
+        _find("comicbrain/web/data/defaults/default_network.nii.gz"),
+        _find("comicbrain/web/data/defaults/faces.nii.gz"),
+        _find("comicbrain/web/data/defaults/addiction.nii.gz"),
     ]
     for fx in fixtures:
         with warnings.catch_warnings(record=True) as caught:

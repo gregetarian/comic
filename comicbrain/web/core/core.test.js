@@ -553,7 +553,7 @@ test('buildRenderText emits --spec + an embedded figure.json for a free figure',
     };
     const text = buildRenderText({ config, overlays: [{ meta: { name: 'zstat.nii.gz' } }], preset: 'freeCanvas', colormaps: new Map() });
     assert.match(text, /--spec figure\.json/);
-    assert.match(text, /comic render/);
+    assert.match(text, /comicbrain render/);
     // the embedded JSON carries the free layout (mode, place, rotate, transparent bg)
     const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     assert.equal(json.layout.mode, 'free');
@@ -579,7 +579,7 @@ test('Free Canvas Copy CLI includes every overlay in slot order', () => {
         { meta: { name: 'second.nii.gz' }, src: { file: {} } },
     ];
     const text = buildRenderText({ config, overlays, preset: 'freeCanvas', colormaps: new Map() });
-    assert.match(text, /comic render 'first map\.nii\.gz' second\.nii\.gz --spec figure\.json/);
+    assert.match(text, /comicbrain render 'first map\.nii\.gz' second\.nii\.gz --spec figure\.json/);
     assert.match(text, /gb\.render_spec\("figure\.json", \["first map\.nii\.gz","second\.nii\.gz"\], crop="content"\)/);
     const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     assert.deepEqual(json.inputs.map((x) => [x.slot, x.name]), [
