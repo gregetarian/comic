@@ -1,7 +1,7 @@
 [project]
 name = "comicbrain"
 version = "1.0.0"
-description = "Browser-based and scriptable composer for reproducible 3D neuroimaging figures"
+description = "Compose and Overlay Multiple Images on Clear Brains: browser-based, scriptable 3D neuroimaging figures"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"

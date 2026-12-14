@@ -1,6 +1,8 @@
 # Comicbrain
 
-**Compose three-dimensional brain figures in your browser.**
+**Compose and Overlay Multiple Images on Clear Brains**
+
+Three-dimensional brain figures, made in your browser.
 
 ## [Open Comicbrain](https://gregetarian.github.io/comic/)
 
