@@ -11,18 +11,18 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=fslr-v2';
+import { resolveConfig } from '../core/presets.js?v=sheet-v1';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
-import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=fslr-v2';
-import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=fslr-v2';
+import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=sheet-v1';
+import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=sheet-v1';
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
-import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=ai-v1';
+import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=sheet-v1';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v2';
-import { createEngine } from '../scene/renderer.js?v=fslr-v2';
-import { createColorbar } from '../controls/colorbar.js?v=fslr-v2';
+import { createEngine } from '../scene/renderer.js?v=sheet-v1';
+import { createColorbar } from '../controls/colorbar.js?v=sheet-v1';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=ai-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=sheet-v1';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
 import { exportSpinGif } from '../controls/gif-export.js?v=dk68-v1';
@@ -783,9 +783,9 @@ async function loadParcelValues(file, thr, note) {
     }
     // surfaceBase makes the cortical sheet SOLID. Without it the unpainted medial wall is a hole
     // in the geometry, and you see the far side of the same hemisphere through it. Cortex +
-    // subcortex tables default to linear Managua, matching the CLI (limits come from the meta).
+    // subcortex tables default to linear RdBu_r, matching the CLI (limits come from the meta).
     addOverlay(meta, buffers, { surface: true, parcel: true, file, atlas: atlasName, threshold: eps },
-        { threshold: eps, voxel: { surfaceBase: '#cccccc' }, ...(subcortex ? { colormap: 'managua', gamma: 1 } : {}) });
+        { threshold: eps, voxel: { surfaceBase: '#cccccc' }, ...(subcortex ? { colormap: 'RdBu_r', gamma: 1 } : {}) });
 
     // The borders that go with the data, on the atlas we just resolved.
     config.style.parcellation.atlas = atlasName;

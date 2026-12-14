@@ -9,9 +9,9 @@
  *    Pyodide pipeline and rebuilds the engine in-place) instead of POSTing + reloading.
  */
 import { resolveColormap } from '../core/colormap.js?v=depth-auto-v3';
-import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=fslr-v2';
+import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=sheet-v1';
 import { createCmapPicker } from './cmap-picker.js?v=depth-auto-v3';
-import { PRESET_LABELS } from '../core/presets.js?v=fslr-v2';
+import { PRESET_LABELS } from '../core/presets.js?v=sheet-v1';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
 const $ = (id) => document.getElementById(id);
@@ -147,7 +147,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
     const ovRange = (el, val, oninput, opts, tip, patch) =>
         bindRange(el, val, oninput, opts, tip, multi && patch ? (v) => propagateAll(patch(v)) : null);
     overlays.forEach((ov, i) => {
-        const os = overlayStyle(config, i);
+        const os = overlayStyle(config, i, ov);
         const categorical = !!ov.categoricalAtlas;
         const maxAbs = ov.maxAbsValue ?? 1.0;
         let maxClu = ov.maxClusterSize ?? 0;

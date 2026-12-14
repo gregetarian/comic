@@ -25,10 +25,10 @@ def _example():
 
 # --- colours: the shipped JS modules, evaluated in headless Chromium -----------------------------
 
-def _managua_linear(v, vmax, lo=None):
-    """Expected linear-light colour: Managua sampled at t (linear LUT interpolation, gamma 1).
+def _linear_colour(v, vmax, lo=None, cmap="managua"):
+    """Expected linear-light colour: `cmap` sampled at t (linear LUT interpolation, gamma 1).
     Symmetric limits (and the positive half): t = 0.5 + 0.5 v / vmax. Explicit [lo, vmax]: linear."""
-    lut = np.asarray(json.loads((DATA / "colormaps.json").read_text())["maps"]["managua"]["lut"])
+    lut = np.asarray(json.loads((DATA / "colormaps.json").read_text())["maps"][cmap]["lut"])
     t = (v - lo) / (vmax - lo) if lo is not None else 0.5 + 0.5 * v / vmax
     x = np.clip(t, 0, 1) * (len(lut) - 1)
     i = min(len(lut) - 2, int(np.floor(x)))
@@ -82,7 +82,7 @@ def test_subcortex_colours_are_the_colormap_colours_under_the_shared_limits():
         for k, v in values.items():
             if v == 0:
                 continue
-            want = _managua_linear(v, vmax, lo)
+            want = _linear_colour(v, vmax, lo)
             assert np.allclose(res["colors"][k], want, atol=1e-6), k
             # ... and the colour bar shows that same colour at that value (sRGB 0-255).
             srgb = np.where(want <= 0.0031308, want * 12.92, 1.055 * want ** (1 / 2.4) - 0.055)
@@ -103,8 +103,9 @@ def test_subcortex_colours_are_the_colormap_colours_under_the_shared_limits():
 def test_cli_renders_the_1014_example_with_subcortex_in_its_scale_colour(tmp_path):
     csv = P.write_value_table(P.model_vector_to_table(*_example(), ATLAS), tmp_path / "flight.csv")
     out = tmp_path / "flight.png"
+    recipe = EXAMPLE / "cortex_subcortex.json"
     r = subprocess.run([sys.executable, "-m", "comicbrain.core", "render", "--parcel-values", str(csv),
-                        "--parcel-atlas", ATLAS, "--spec", str(EXAMPLE / "cortex_subcortex_6.json"),
+                        "--parcel-atlas", ATLAS, "--spec", str(recipe),
                         "-o", str(out), "--width", "900", "--height", "500", "--scale", "1"],
                        capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 0, r.stderr
@@ -112,8 +113,10 @@ def test_cli_renders_the_1014_example_with_subcortex_in_its_scale_colour(tmp_pat
     from PIL import Image
     im = np.asarray(Image.open(out).convert("RGB")).astype(int)            # (500, 900, 3)
     values, _ = _example()
-    want = _managua_linear(values[0], np.abs(values).max())                # L-Thalamus
+    cmap = json.loads(recipe.read_text())["style"]["colormap"]
+    want = _linear_colour(values[0], np.abs(values).max(), cmap=cmap)       # L-Thalamus
     srgb = np.round(np.where(want <= 0.0031308, want * 12.92, 1.055 * want ** (1 / 2.4) - 0.055) * 255)
-    # The left subcortical panel (top-right cell) holds a patch of exactly the thalamus colour.
-    cell = im[:250, 600:]
+    # The left structures stand in front of the right medial wall (bottom-right cell), so that
+    # panel holds a patch of exactly the thalamus colour.
+    cell = im[250:, 450:]
     assert (np.abs(cell - srgb).max(axis=2) <= 1).sum() > 200

@@ -10,7 +10,7 @@
  * merge the same way. Only settings and file names go into the prompt: the maps themselves
  * never leave the browser.
  */
-import { DEFAULTS, deepMerge, normalizeConfig } from './config-schema.js?v=fslr-v2';
+import { DEFAULTS, deepMerge, normalizeConfig } from './config-schema.js?v=sheet-v1';
 import { VIEWS, VIEW_ORDER } from './views.js?v=fslr-v2';
 
 const isObj = (x) => x != null && typeof x === 'object' && !Array.isArray(x);

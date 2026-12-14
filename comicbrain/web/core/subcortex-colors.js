@@ -8,7 +8,7 @@
  * colour means one value across cortex and subcortex.
  */
 import { resolveColormap, colorizeValues, deriveMaxAbs } from './colormap.js?v=atlas-categorical-v1';
-import { overlayStyle } from './config-schema.js?v=fslr-v2';
+import { overlayStyle } from './config-schema.js?v=sheet-v1';
 
 /**
  * Colour each structure of the first visible overlay that carries subcortexValues.

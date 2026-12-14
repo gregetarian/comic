@@ -52,6 +52,26 @@ LABEL_COLORS = {
 }
 
 
+def drop_islands(mesh, min_fraction=0.01):
+    """Remove detached pieces smaller than `min_fraction` of the largest piece (by face count).
+
+    A few stray voxels of a label become tiny closed surfaces of their own after marching cubes.
+    The renderer outlines every closed surface, so each one showed up as a speck or a short
+    double stroke beside its structure (one sat inside the medial wall in medial views).
+    """
+    if len(mesh.faces) == 0:
+        return mesh
+    labels = trimesh.graph.connected_component_labels(mesh.face_adjacency, node_count=len(mesh.faces))
+    sizes = np.bincount(labels)
+    keep = sizes[labels] >= min_fraction * sizes.max()
+    if keep.all():
+        return mesh
+    out = mesh.copy()
+    out.update_faces(keep)
+    out.remove_unreferenced_vertices()
+    return out
+
+
 def extract_structure(aseg_data, affine, label_id, sigma=0.5):
     """Extract a single subcortical structure as a smoothed isosurface mesh.
 
@@ -85,7 +105,7 @@ def extract_structure(aseg_data, affine, label_id, sigma=0.5):
     homogeneous = np.hstack([verts, np.ones((n, 1))])
     world_verts = (affine @ homogeneous.T).T[:, :3]
 
-    return trimesh.Trimesh(vertices=world_verts, faces=faces, process=False)
+    return drop_islands(trimesh.Trimesh(vertices=world_verts, faces=faces, process=False))
 
 
 def extract_all_subcortical(template='fsaverage'):

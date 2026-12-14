@@ -4,7 +4,7 @@ import {
     assistantPrompt, extractRecipe, recipeToConfig, relaxJSON, diffPaths, describeChanges,
     syncInPlace, annotateViews, compactJSON,
 } from './assistant.js';
-import { resolveConfig } from './presets.js?v=fslr-v2';
+import { resolveConfig } from './presets.js?v=sheet-v1';
 import { buildSpec } from '../controls/cli-export.js?v=fslr-v2';
 
 const fourPanel = () => resolveConfig('fourPanel');

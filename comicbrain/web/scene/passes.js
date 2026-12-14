@@ -9,6 +9,7 @@
  * DEPTH-TARGET ENCODING (every material that writes into one of these targets):
  *   R = view-space depth / 500   (the cut cap writes it NEGATED, as its own marker)
  *   G = 1.0 where geometry was drawn, 0.0 where it was not  ← the COVERAGE flag
+ *   B = 1.0 where that geometry is a painted SURFACE SHEET (a map drawn on the cortex), else 0
  * The targets are cleared to DEPTH_CLEAR (R=1 "far", G=0 "empty") rather than to the
  * figure's background colour, so "is this pixel background?" is an exact G test instead
  * of a guess about the clear colour. That is what lets the outer silhouette be separated
@@ -103,9 +104,12 @@ void main(){
             // different: the vox-alpha control is a screen-overlap control, so a voxel visible
             // through the glass cortex should attenuate the cortex line even when it sits behind
             // the front cortical sheet. Keep the old depth-only rule for voxel-edge passes.
+            // A painted surface sheet (B = 1) lies ON the cortex, so its folds are the cortex's own
+            // folds: ink drawn over paint. It takes the depth-only rule, which keeps a line on the
+            // sheet and still hides one genuinely behind it.
             if (rawClip < 0.0) {
                 if (vd < surfNear - 0.0008) s = 0.0;
-            } else if (uClipOverlapMode > 0.5) {
+            } else if (uClipOverlapMode > 0.5 && clipSample.b < 0.5) {
                 s *= uOverVoxelAlpha;
             } else if (vd < surfNear - 0.0008) {
                 s *= uOverVoxelAlpha;
@@ -124,10 +128,18 @@ void main(){
 }`;
 
 /** Threshold-aware depth material — discards voxels below the live threshold so
- *  the voxel edge outline recomputes on the fly. Bound to shared voxel uniforms. */
+ *  the voxel edge outline recomputes on the fly. Bound to shared voxel uniforms.
+ *
+ *  A surface sheet (any mesh with an aNoData attribute) is treated as what its colour material
+ *  draws: an opaque one-sided skin. Its back faces are dropped, and every fragment the colour pass
+ *  paints is kept: no-data grey, the masked medial wall, and sub-threshold cortex once a
+ *  surfaceBase colour is set. Without this the depth pass discarded the unpainted medial wall
+ *  that the colour pass shows in grey, saw the inside of the lateral cortex behind it, and drew
+ *  lateral folds straight through the medial wall. */
 export function makeThresholdDepthMaterial(sharedUniforms) {
     const s = sharedUniforms;
-    return new THREE.ShaderMaterial({
+    const uSheet = { value: 0 };
+    const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         uniforms: {
             uThreshold: s.uThreshold,
@@ -136,19 +148,47 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
             uDepthNearZ: s.uDepthNearZ,
             uDepthFarZ: s.uDepthFarZ,
             uDepthCut: s.uDepthCut,
+            uBaseApply: s.uBaseApply,
+            uMaskApply: s.uMaskApply,
+            uSheet,
             // share the overlay's slice uniforms so the voxel edges follow the cut too
             uSliceType: s.uSliceType, uSliceMode: s.uSliceMode,
             uSliceNormal: s.uSliceNormal, uSliceOffset: s.uSliceOffset,
             uSliceCenter: s.uSliceCenter, uSliceRadius: s.uSliceRadius,
             uSliceMin: s.uSliceMin, uSliceMax: s.uSliceMax,
         },
-        vertexShader: `attribute float aValue; attribute float aClusterSize; varying float vDepth; varying float vT; varying float vC;
+        vertexShader: `attribute float aValue; attribute float aClusterSize; attribute float aNoData; attribute float aMask;
+            varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
             ${SLICE_VERT_PARS}
-            void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; ${SLICE_VERT_ASSIGN} gl_Position=projectionMatrix*p; }`,
-        fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut; varying float vDepth; varying float vT; varying float vC;
+            void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; vNoData=aNoData; vMask=aMask; ${SLICE_VERT_ASSIGN} gl_Position=projectionMatrix*p; }`,
+        fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut, uBaseApply, uMaskApply, uSheet;
+            varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
             ${SLICE_FRAG_PARS}
-            void main(){ if (gbSliceDiscard(vWorldPos)) discard; if(abs(vT)<uThreshold) discard; if(uPositiveOnly>0.5 && vT<0.0) discard; if(vC<uClusterMin) discard; float gateZf=clamp((vDepth-uDepthNearZ)/max(uDepthFarZ-uDepthNearZ,1e-3),0.0,1.0); float keepDepth=max(0.02,1.0-clamp(uDepthCut,0.0,1.0)); if(uDepthCut>0.0001 && gateZf>keepDepth) discard; gl_FragColor=vec4(vDepth/500.,1.,0.,1.); }`,
+            void main(){
+                if (gbSliceDiscard(vWorldPos)) discard;
+                bool sub = abs(vT) < uThreshold || (uPositiveOnly > 0.5 && vT < 0.0);
+                if (uSheet > 0.5) {
+                    // Mirror makeSurfaceMaterial (FrontSide): what it paints is solid, what it discards is a hole.
+                    if (!gl_FrontFacing) discard;
+                    bool painted = vNoData > 0.5 || (uMaskApply > 0.5 && vMask < 0.5) || uBaseApply > 0.5;
+                    if (sub && !painted) discard;
+                } else {
+                    if (sub) discard;
+                    if (vC < uClusterMin) discard;
+                }
+                float gateZf=clamp((vDepth-uDepthNearZ)/max(uDepthFarZ-uDepthNearZ,1e-3),0.0,1.0); float keepDepth=max(0.02,1.0-clamp(uDepthCut,0.0,1.0)); if(uDepthCut>0.0001 && gateZf>keepDepth) discard;
+                gl_FragColor=vec4(vDepth/500.,1.,uSheet,1.);
+            }`,
     });
+    // This one material draws every mesh on the overlay's layer (it is the scene override), so
+    // "is this a sheet?" is set per draw. A uniform, not an attribute default: the generic value
+    // a missing attribute reads is context state in WebGL2, not cached per mesh, so another
+    // program can overwrite it between draws.
+    mat.onBeforeRender = (_r, _scene, _cam, geometry) => {
+        const sheet = geometry.attributes.aNoData ? 1 : 0;
+        if (uSheet.value !== sheet) { uSheet.value = sheet; mat.uniformsNeedUpdate = true; }
+    };
+    return mat;
 }
 
 export class OutlinePass {

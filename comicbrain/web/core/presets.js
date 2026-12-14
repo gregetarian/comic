@@ -6,7 +6,7 @@
  * 9-panel view are expressed in the SAME vocabulary — no code branches on panel
  * identity, so both render identically in the browser and headlessly.
  */
-import { normalizeConfig } from './config-schema.js?v=fslr-v2';
+import { normalizeConfig } from './config-schema.js?v=sheet-v1';
 import { VIEWS } from './views.js?v=fslr-v2';
 
 const cortexVoxel = (hemisphere) => ({ roles: ['cortex', 'voxel'], hemisphere });
@@ -78,22 +78,24 @@ export const FIVE_VIEW = {
     },
 };
 
-// Cortex + subcortex (2×3) for a parcel table that also names the 14 aseg structures (e.g.
-// Schaefer-1000 + aseg): one hemisphere per row — lateral, medial, then its seven structures.
-// The subcortex is seen from medial, turned 30° toward the front and 30° up from below, because
-// from the side the putamen hides the pallidum and accumbens. Mirrors
-// examples/hc001_1014/cortex_subcortex_6.json.
-const subcortOnly = (hemi) => subcort(hemi, [hemi === 'lh' ? 'subcort_l' : 'subcort_r']);
+// Cortex + subcortex (2×2) for a parcel table that also names the 14 aseg structures (e.g.
+// Schaefer-1000 + aseg). Every panel keeps the subcortex, brainstem and cerebellum where they
+// sit in the head, as in the default figure: each hemisphere's lateral and medial view with the
+// CONTRALATERAL subcortex drawn opaque, so in a medial view the other side's structures stand in
+// front of the medial wall. The subcortex is never split off into panels of its own. Mirrors
+// examples/hc001_1014/cortex_subcortex.json.
+const placed = (id, view, row, col) => ({
+    id, title: VIEWS[view].title, view, cell: { row, col }, camera: { plane: VIEWS[view].plane },
+    content: { ...VIEWS[view].content }, framing: SHARED,
+});
 export const CORTEX_SUBCORTEX = {
     layout: {
-        grid: { rows: 2, cols: 3, rowWeights: [1, 1], colWeights: [1, 1, 1] },
+        grid: { rows: 2, cols: 2, rowWeights: [1, 1], colWeights: [1, 1] },
         panels: [
-            { id: 'L_lat', title: 'L Lateral', cell: { row: 0, col: 0 }, camera: { plane: 'left_lateral' },  content: cortexVoxel('lh'), framing: SHARED },
-            { id: 'L_med', title: 'L Medial',  cell: { row: 0, col: 1 }, camera: { plane: 'left_medial' },   content: cortexVoxel('lh'), framing: SHARED },
-            { id: 'sub_l', title: 'Subcort L', cell: { row: 0, col: 2 }, camera: { plane: 'left_medial' },   content: subcortOnly('lh'), rotate: { yaw: -30, pitch: -30, roll: 0 } },
-            { id: 'R_lat', title: 'R Lateral', cell: { row: 1, col: 0 }, camera: { plane: 'right_lateral' }, content: cortexVoxel('rh'), framing: SHARED },
-            { id: 'R_med', title: 'R Medial',  cell: { row: 1, col: 1 }, camera: { plane: 'right_medial' },  content: cortexVoxel('rh'), framing: SHARED },
-            { id: 'sub_r', title: 'Subcort R', cell: { row: 1, col: 2 }, camera: { plane: 'right_medial' },  content: subcortOnly('rh'), rotate: { yaw: 30, pitch: -30, roll: 0 } },
+            placed('L_lat', 'cortex_subcort_l', 0, 0),
+            placed('R_lat', 'cortex_subcort_r', 0, 1),
+            placed('L_med', 'cortex_subcort_lm', 1, 0),
+            placed('R_med', 'cortex_subcort_rm', 1, 1),
         ],
     },
 };
@@ -142,7 +144,7 @@ export const PRESET_LABELS = [
     ['sixView', '6-view montage'],
     ['ninePanel', '8-panel + subcortex'],
     ['overview', 'Overview (4)'],
-    ['cortexSubcortex', 'Cortex + subcortex (6)'],
+    ['cortexSubcortex', 'Cortex + subcortex'],
 ];
 
 /** Resolve a preset name or a raw config object → a normalized config. */

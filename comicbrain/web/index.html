@@ -420,7 +420,7 @@
           <h3>Global look</h3>
           <ul>
             <li><b>Inflate</b> pial↔inflated cortex · <b>Surface</b> project all maps onto the cortex · <b>Outline</b> the cortex lines.</li>
-            <li><b>cortex α</b> glass opacity · <b>brain</b> cortex/subcortex colour · <b>edge thr</b> / <b>line w</b> cortex-line density and thickness · <b>line order</b> chooses alpha mixing or true physical depth; <b>vox α</b> applies only to alpha mixing.</li>
+            <li><b>cortex α</b> glass opacity · <b>brain</b> cortex/subcortex colour · <b>edge thr</b> / <b>line w</b> cortex-line density and thickness · <b>line order</b> chooses alpha mixing or true physical depth; <b>vox α</b> applies only to alpha mixing, and only to volumes: a map painted on the cortex never hides its fold lines.</li>
             <li><b>Cut MRI</b> — on a sliced panel, reveal the native 1 mm anatomical T1 cross-section. <b>Cut map</b> adds thresholded NIfTI values; <b>map depth</b> searches around the plane for activation and <b>map pixels</b> controls only that statistical overlay.</li>
           </ul>
           <h3>Layouts</h3>
@@ -483,7 +483,7 @@
   }
   </script>
   <script type="module">
-    import('./app/main.js?v=ai-v1').catch((err) => {
+    import('./app/main.js?v=sheet-v1').catch((err) => {
       console.error(err);
       const el = document.getElementById('loading');
       if (el) el.textContent = 'Error: ' + err.message;

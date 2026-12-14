@@ -79,22 +79,25 @@ A parcel table can also give values for the 14 FreeSurfer aseg subcortical struc
 named `L-Thalamus` or `Left-Thalamus` and so on. Comicbrain paints the cortical parcels and
 colours each subcortical structure flat with the colour of its value on the same scale.
 Such a table must list every parcel and every structure; pass `--allow-missing-regions`
-to leave the missing ones unpainted. By default these maps use the diverging Managua
-colormap with linear spacing and limits at ±m, where m is the largest absolute value
-across all regions. Data without negative values use the upper half of the colormap
-from 0 to m, so a value has the same colour in either case. `--clim VMIN,VMAX` sets the
-limits explicitly. The 1,014-region example (Schaefer-1000 7-network atlas plus the 14
+to leave the missing ones unpainted. By default these maps use the diverging RdBu_r
+colormap (blue below zero, white at zero, red above) with linear spacing and limits at ±m,
+where m is the largest absolute value across all regions. Data without negative values
+use the upper half of the colormap from 0 to m, so a value has the same colour in either
+case. `--clim VMIN,VMAX` sets the limits explicitly. The 1,014-region example (Schaefer-1000 7-network atlas plus the 14
 structures) is in [examples/hc001_1014](examples/hc001_1014):
 
 ```bash
 comicbrain render --parcel-values examples/hc001_1014/flight_minus_rest_Hz.csv \
-    --parcel-atlas schaefer1000_7 --spec examples/hc001_1014/cortex_subcortex_6.json \
+    --parcel-atlas schaefer1000_7 --spec examples/hc001_1014/cortex_subcortex.json \
     -o flight_minus_rest.png
 ```
 
-The recipe shows lateral and medial views of each hemisphere beside that hemisphere's
-seven structures, viewed from medial and below so that the pallidum and accumbens are
-visible. In the viewer it is the **Cortex + subcortex (6)** layout. From Python,
+The recipe shows lateral and medial views of each hemisphere with the subcortex, brainstem
+and cerebellum where they sit in the head. Each view draws the other hemisphere's structures,
+so in a medial view they stand in front of the medial wall; there the putamen hides the
+pallidum, so turn a panel in the viewer to show it. In the viewer this is the
+**Cortex + subcortex** layout. For a separate map of the cerebellum, a flatmap from
+[SUITPy](https://github.com/DiedrichsenLab/SUITPy) shows it better than any 3D view. From Python,
 `comicbrain.parcels.model_vector_to_table(values, names)` turns a model-order vector and its
 region names (`7Networks_LH_Subcortex_thal`, ...) into the table; see
 [render_flight_minus_rest.py](examples/hc001_1014/render_flight_minus_rest.py).

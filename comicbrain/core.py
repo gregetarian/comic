@@ -557,9 +557,10 @@ def cli(argv=None):
                     base['voxel']['surfaceBase'] = '#cccccc'
                     base['parcellation'] = {'enabled': True, 'atlas': args.borders}
                 if subcortex:
-                    # Cortex + subcortex on one scale: diverging Managua, linear, limits from
-                    # every region (symmetric when signed, its positive half when not).
-                    base.update(colormap='managua', gamma=1)
+                    # Cortex + subcortex on one scale: diverging RdBu_r (white at zero, so a map
+                    # that is mostly near zero stays light), linear, limits from every region
+                    # (symmetric when signed, its positive half when not).
+                    base.update(colormap='RdBu_r', gamma=1)
                 style = _override_recipe_style(base, args, supplied, n)
                 if n > 1 and 'cmap' not in supplied and not args.style:
                     overlays = style.setdefault('overlays', [{} for _ in range(n)])

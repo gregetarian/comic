@@ -145,8 +145,11 @@ const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
  * Resolve the effective voxel/colour style for overlay `i`: the per-overlay
  * overrides in `style.overlays[i]` merged over the global `style` template.
  * Single source of truth so the renderer, colorbar, and controls agree.
+ * `meta` is that overlay's manifest entry, when the caller has it. A native surface map
+ * (meta.surfaceOnly: a parcel table or a per-vertex map) has no volume and is always drawn
+ * as a surface, so it takes the surface defaults whatever `representation` says.
  */
-export function overlayStyle(config, i = 0) {
+export function overlayStyle(config, i = 0, meta = null) {
     const s = config.style || {};
     const v = s.voxel || {};
     const o = (s.overlays && s.overlays[i]) || {};
@@ -175,11 +178,11 @@ export function overlayStyle(config, i = 0) {
         veil: { ...(v.veil || {}), ...(ov.veil || {}) },
         // Voxel edges default OFF in surface mode. The edge pass finds depth steps in VOXEL
         // geometry; a continuous cortical sheet has none, so it just traces the threshold boundary
-        // and usually reads as noise. A per-overlay setting still wins, so the Edges button (which
-        // writes per-overlay) turns them back on for anyone who wants that outline.
+        // and the sheet's own folds, and usually reads as noise. A per-overlay setting still wins,
+        // so the Edges button (which writes per-overlay) turns them back on for anyone who wants that outline.
         edges: (() => {
             const e = { ...(v.edges || {}), ...(ov.edges || {}) };
-            const rep = ov.representation ?? v.representation;
+            const rep = meta?.surfaceOnly ? 'surface' : (ov.representation ?? v.representation);
             if (rep === 'surface' && ov.edges?.enabled === undefined) e.enabled = false;
             const requestedMode = ov.edges?.mode ?? v.edges?.mode ?? 'auto';
             e.mode = requestedMode === 'auto' ? (rep === 'smooth' ? 'outer' : 'full') : requestedMode;

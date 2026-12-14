@@ -13,14 +13,14 @@ import { normalize, sub } from '../core/units.js?v=depth-auto-v3';
 import { cameraBasis } from '../core/cameras.js?v=depth-auto-v3';
 import { visible } from '../core/visibility.js?v=depth-auto-v3';
 import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=atlas-categorical-v1';
-import { overlayStyle } from '../core/config-schema.js?v=fslr-v2';
+import { overlayStyle } from '../core/config-schema.js?v=sheet-v1';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
-import { subcortexColors } from '../core/subcortex-colors.js?v=fslr-v2';
+import { subcortexColors } from '../core/subcortex-colors.js?v=sheet-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=depth-auto-v3';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=fslr-v2';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=fslr-v2';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=fslr-v2';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=sheet-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
@@ -620,7 +620,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
 
     // --- per-frame resolved overlay styles + visibility helpers ---
     let osR = [];                                           // resolved overlay styles (per frame)
-    function refreshResolved() { osR = []; for (let i = 0; i < N; i++) osR.push(overlayStyle(config, i)); }
+    function refreshResolved() { osR = []; for (let i = 0; i < N; i++) osR.push(overlayStyle(config, i, overlays[i])); }
     refreshResolved();
     const globalVis = () => ({ cortexSurface: config.style.cortexSurface, voxel: { representation: config.style.voxel.representation } });
     function visStyleFor(meta) {
@@ -1079,7 +1079,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         borderMat.uniforms.uHalfWidth.value = (parc.width ?? 2.0) * 0.5;
         borderMat.uniforms.uOpacity.value = parc.opacity ?? 1.0;
         for (let i = 0; i < N; i++) {
-            const os = overlayStyle(config, i), u = uniforms[i];
+            const os = overlayStyle(config, i, overlays[i]), u = uniforms[i];
             u.uGlintAmt.value = os.specular;
             u.uGlintPow.value = Math.max(1, os.shininess);
             u.uVeilStrength.value = os.veil.strength;

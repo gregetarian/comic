@@ -674,6 +674,14 @@ test('voxel edges default OFF in surface mode, but a per-overlay setting still w
     // an explicit per-overlay enable (what the Edges button writes) turns them back on
     assert.equal(overlayStyle(cfg('surface', { voxel: { edges: { enabled: true } } }), 0).edges.enabled, true,
         'explicit per-overlay wins');
+    // A native surface map (parcel table, fs_LR map) is drawn as a surface whatever the style's
+    // representation says, so it takes the surface default too. Its edge pass used to stay on
+    // under the default 'blocky' and stroked lateral folds through the medial wall.
+    const native = { surfaceOnly: true };
+    assert.equal(overlayStyle(cfg('blocky'), 0, native).edges.enabled, false, 'native surface map: no edges');
+    assert.equal(overlayStyle(cfg('blocky'), 0, { surfaceOnly: false }).edges.enabled, true);
+    assert.equal(overlayStyle(cfg('blocky', { voxel: { edges: { enabled: true } } }), 0, native).edges.enabled, true,
+        'explicit per-overlay still wins for a native surface map');
 });
 
 test('the depth veil is off by default', () => {
