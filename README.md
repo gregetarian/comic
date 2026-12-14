@@ -64,6 +64,15 @@ A Python API is also available for notebooks and in-memory nibabel images.
 See the [usage guide](docs/usage.md) for CLI and Python examples, supported inputs,
 batch rendering, local serving and troubleshooting.
 
+## Work with an AI assistant
+
+Describe the figure you want in words. In the viewer, **Ask AI** copies a prompt holding
+the figure's settings (never your data) into any chat assistant, such as ChatGPT, Claude or
+Gemini; paste the reply back and click **Apply**. Coding assistants can instead edit
+`figure.json`, render it with `comicbrain render` and look at the result.
+[`llms.txt`](https://gregetarian.github.io/comic/llms.txt) describes the recipe format for
+language models. See [Using Comicbrain with an AI assistant](docs/ai-assistants.md).
+
 ## Cortex and subcortex on one scale
 
 A parcel table can also give values for the 14 FreeSurfer aseg subcortical structures,
@@ -106,6 +115,7 @@ command-line and Python interfaces.
 - [Using Comicbrain](docs/usage.md)
 - [Publication figures and colour scales](docs/publication-figures.md)
 - [Reusing `figure.json`](docs/reusing-figure-json.md)
+- [Using Comicbrain with an AI assistant](docs/ai-assistants.md)
 - [Methods and implementation](METHODS.md)
 - [Contributing](CONTRIBUTING.md)
 - [Preparing a release and archive](docs/release-preparation.md)

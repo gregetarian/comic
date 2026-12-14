@@ -15,12 +15,14 @@ import { resolveConfig } from '../core/presets.js?v=fslr-v2';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
 import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=fslr-v2';
 import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=fslr-v2';
+import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
+import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=ai-v1';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v2';
 import { createEngine } from '../scene/renderer.js?v=fslr-v2';
 import { createColorbar } from '../controls/colorbar.js?v=fslr-v2';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=fslr-v2';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=ai-v1';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
 import { exportSpinGif } from '../controls/gif-export.js?v=dk68-v1';
@@ -243,6 +245,17 @@ async function main() {
             buildOverlayRows({ engine, config, colormaps, onRemove: removeOverlay, onSurface: setOverlaySurface, onReorder: reorderOverlays });
             syncGlobalControls();
         },
+    });
+    // Ask AI: a copy-and-paste round trip with any chat assistant (core/assistant.js).
+    createAssistantPanel({
+        button: document.getElementById('c-ai'),
+        modal: document.getElementById('ai-modal'),
+        buildPrompt: (request) => assistantPrompt(buildSpec(exportConfig(), overlays), {
+            request, colormaps: [...colormaps.keys()], atlases: availableAtlases(),
+            surfaces: Object.keys(baseScene.templateBundle?.surfaces || {}),
+        }),
+        applyReply: applyAssistantReply,
+        undo: undoAssistantReply,
     });
 
     rebuild();                 // base glass brain renders immediately (no Pyodide)
@@ -980,6 +993,17 @@ function syncGlobalControls() {
     setToggle('c-parc-mask', s.parcellation?.maskMedialWall);
     setColor('c-parc-color', s.parcellation?.color);
     setRange('c-parc-width', s.parcellation?.width ?? 2.0);
+    setColor('c-brain-color', s.glass?.color);
+    setRange('c-outline-overvox', s.outline.overVoxelOpacity ?? 1);
+    const setSelect = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && val != null && [...el.options].some((o) => o.value === String(val))) el.value = String(val);
+    };
+    setSelect('c-voxel-line-mode', s.outline.voxelLineMode || 'alpha');
+    setSelect('c-parc-atlas', s.parcellation?.atlas);
+    setSelect('c-cut-interp', s.cutOverlay?.interpolation || 'linear');
+    const slab = document.getElementById('c-cut-slab');
+    if (slab) slab.value = s.cutOverlay?.slabMm ?? 80;
 }
 
 // --- per-panel zoom controls (recreated each rebuild; layout/panel count can change) ---
@@ -1071,26 +1095,100 @@ function startLoopAndResize() {
     window.__contentBBox = () => contentBBoxPx(engine);
 }
 
-/** Build a `comicbrain render` command reproducing the current view; copy it to the
- *  clipboard (falling back to a .txt download if the clipboard is unavailable). */
-async function copyCliCommand() {
-    const btn = document.getElementById('c-cli');
-    const label = btn.textContent;
+// --- Ask AI: apply an assistant's reply -----------------------------------------------------
+
+let assistantUndo = null;
+const cloneJSON = (x) => JSON.parse(JSON.stringify(x));
+
+/** Atlases this install can draw, as the border picker lists them. */
+function availableAtlases() {
+    const sel = document.getElementById('c-parc-atlas');
+    return sel && !sel.disabled ? [...sel.options].map((o) => o.value).filter(Boolean) : [];
+}
+
+/** Read, merge and validate a reply (core/assistant.js), then apply it. Throws with a message
+ *  for the dialog when the reply cannot be used; the figure is unchanged in that case. */
+async function applyAssistantReply(text) {
+    const r = recipeToConfig(extractRecipe(text), config, { nOverlays: overlays.length });
+    const lines = describeChanges(r.changes);
+    const bars = r.colorbar != null && r.colorbar !== state.colorbarsVisible;
+    if (bars) lines.push(`colour bars: ${r.colorbar ? 'shown' : 'hidden'}`);
+    if (!r.changes.length && !bars) return { lines: [], warnings: r.warnings };
+    const before = { style: cloneJSON(config.style), layout: cloneJSON(config.layout),
+        render: cloneJSON(config.render), colorbar: state.colorbarsVisible };
+    await commitConfig(r.config, bars ? r.colorbar : null);
+    assistantUndo = before;
+    return { lines, warnings: r.warnings };
+}
+
+async function undoAssistantReply() {
+    if (!assistantUndo) return;
+    const u = assistantUndo;
+    assistantUndo = null;
+    await commitConfig({ style: u.style, layout: u.layout, render: u.render }, u.colorbar);
+}
+
+/**
+ * Swap in a validated config and refresh everything that depends on it. config.style is synced
+ * in place because the controls hold references into it. Settings that need an asset or a
+ * re-mesh (surface maps, atlas borders, the MRI cut face) go through the same paths as their
+ * buttons, after the rebuild.
+ */
+async function commitConfig(next, colorbarVisible = null) {
+    const prev = {
+        slice: !!config.style.sliceAnatomy, cut: !!config.style.cutOverlay?.enabled,
+        parc: { ...config.style.parcellation },
+        reps: overlays.map((_, i) => overlayStyle(config, i).representation),
+    };
+    // A map switched to the surface keeps its current look until its surface geometry exists.
+    const toSurface = overlays.map((_, i) => i).filter((i) => overlayStyle(next, i).representation === 'surface'
+        && prev.reps[i] !== 'surface' && !(overlays[i]._surfaced || overlays[i].meta?.surface || overlays[i].meta?.surfaceOnly));
+    syncInPlace(config.style, next.style);
+    syncInPlace(config.render, next.render);
+    config.layout = next.layout;
+    for (const i of toSurface) setOverlayStyle(config, i, { voxel: { representation: prev.reps[i] } });
+    const p = config.style.parcellation || {};
+    if (p.atlas !== prev.parc.atlas) parcAtlas = null;     // never re-attach the old atlas's labels
+    rebuild();
+    syncGlobalControls();
+    if (colorbarVisible != null && colorbarVisible !== state.colorbarsVisible) setColorbarVisible(colorbarVisible);
+    for (const i of toSurface) await setOverlaySurface(i);
+    if (!!p.enabled !== !!prev.parc.enabled || (p.enabled && p.atlas !== prev.parc.atlas))
+        await setParcellationUI({ enabled: !!p.enabled, atlas: p.atlas || undefined });
+    if (!!p.maskMedialWall !== !!prev.parc.maskMedialWall || (p.maskMedialWall && !parcAtlas))
+        await setParcellationUI({ mask: true });
+    const cut = !!config.style.cutOverlay?.enabled;
+    if (cut !== prev.cut) await setCutOverlay(cut);
+    else if (!!config.style.sliceAnatomy !== prev.slice) await setSliceAnatomy(!!config.style.sliceAnatomy);
+    await ensureLayoutSurfaces();
+}
+
+/** The config as a recipe records it. Copy CLI saves this as figure.json, and Ask AI shows
+ *  the same recipe to the assistant. */
+function exportConfig() {
     // M3: capture the live whole-canvas pan/zoom into the config so buildSpec/figure.json
     // round-trips it (identity by default → existing figures unchanged).
     if (engine && engine.getView) { const v = engine.getView(); config.layout.view = { s: v.s, cx: v.cx, cy: v.cy }; }
     // Save the visible viewport separately from the design canvas. Keeping only the design
     // size would reveal panels that the user had panned or zoomed beyond the window edge.
-    const exportConfig = { ...config, render: { ...config.render,
+    return { ...config, render: { ...config.render,
         width: canvas.clientWidth, height: canvas.clientHeight,
         pixelRatio: renderer?.getPixelRatio() ?? window.devicePixelRatio ?? 1,
         colorbar: !!colorbar } };
-    const text = buildRenderText({ config: exportConfig, overlays });
+}
+
+/** Build a `comicbrain render` command reproducing the current view; copy it to the
+ *  clipboard (falling back to a .txt download if the clipboard is unavailable). */
+async function copyCliCommand() {
+    const btn = document.getElementById('c-cli');
+    const label = btn.textContent;
+    const exported = exportConfig();
+    const text = buildRenderText({ config: exported, overlays });
     const flash = (m) => { btn.textContent = m; setTimeout(() => { btn.textContent = label; }, 1600); };
     console.log(text);
     // Every browser figure uses the same complete recipe, including simple grids.
-    const recipe = usesFigureSpec(exportConfig, overlays);
-    if (recipe) downloadText(JSON.stringify(buildSpec(exportConfig, overlays), null, 2), 'figure.json');
+    const recipe = usesFigureSpec(exported, overlays);
+    if (recipe) downloadText(JSON.stringify(buildSpec(exported, overlays), null, 2), 'figure.json');
     try {
         await navigator.clipboard.writeText(text);
         flash(!overlays.length ? 'Load a map' : recipe ? 'Copied + figure.json' : 'Copied!');

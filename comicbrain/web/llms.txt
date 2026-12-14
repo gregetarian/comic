@@ -1,0 +1,63 @@
+# Comicbrain
+
+> Comicbrain composes publication figures of brain maps in a glass-brain, inked-outline style. It runs in the web browser at https://gregetarian.github.io/comic/ and headlessly from Python or the command line. Every figure is described by a JSON recipe, figure.json, that a language model can read and edit.
+
+Comicbrain is free and open source (MIT). It draws already-computed results: NIfTI volumes in MNI152 space (.nii, .nii.gz), surface maps on fsaverage (.gii, .mgh, .mgz) or on HCP fs_LR 32k (.func.gii per hemisphere, or CIFTI .dscalar.nii), and tables of per-parcel values (.csv, .tsv) for a cortical atlas. It is not an analysis or registration package.
+
+**Two ways for an assistant to help**
+
+- Chat assistants: the viewer's **Ask AI** button copies a prompt with the current recipe. Answer with one ```json code block holding only the settings you change, nested as in the recipe, for example {"style": {"outline": {"width": 2}}}. The user pastes the reply back; Comicbrain merges and validates it. Change only "style", "layout" and "render"; never "template" or "inputs".
+- Coding assistants with a terminal: edit figure.json, render, look at the PNG, repeat.
+
+**Render from a checkout** (Python 3.9 or later)
+
+```bash
+git clone https://github.com/gregetarian/comic && cd comic
+python -m pip install -e ".[render]"
+python -m playwright install chromium
+comicbrain render maps/zstat.nii.gz --spec figure.json -o figure.png --crop content
+```
+
+Several maps: list them in order (`comicbrain render a.nii.gz b.nii.gz --spec figure.json ...`); the k-th file takes the style of `style.overlays[k-1]`. Python: `import comicbrain as gb; gb.render_spec("figure.json", ["maps/zstat.nii.gz"], crop="content").save("figure.png")`.
+
+**Recipe (figure.json) top-level keys**
+
+- `version`, `template` (leave as is), `inputs` (one entry per map: slot, name, type volume | surface | parcel; leave as is).
+- `layout`: `mode` "grid" or "free"; `grid` {rows, cols, rowWeights, colWeights}; `canvas` {w, h, bgAlpha} (free mode design size; bgAlpha 0..1 background opacity); `panels` (list).
+- `style`: global look plus `overlays` (one entry per map, overriding global keys of the same name).
+- `render`: `width`, `height`, `pixelRatio` (output size), `background` "#rrggbb", `colorbar` true | false, `colorbarFont`, `colorbarFontSize`.
+
+**Panels**
+
+Each panel has a unique `id`, a `view` (sets the camera and which structures are shown; change `view` rather than `camera` or `content`), and exactly one of `cell` {row, col} (grid mode, counted from 0, optional `rowSpan`, `colSpan`) or `place` {x, y, w, h, z} (free mode: fractions 0..1 of `layout.canvas`, origin top left, z orders overlaps). Optional: `rotate` {yaw, pitch, roll} in degrees, `zoom`, `framing` {fit: "shared" keeps every brain the same size | "auto" fills each panel, margin}, `slice` (a cut through the brain), `content.surface` (per-panel cortical surface).
+
+Views: left_lateral, right_lateral, left_medial, right_medial, anterior, posterior, dorsal, ventral, subcortical_l, subcortical_r (subcortex and cerebellum of one side), cortex_subcort_l, cortex_subcort_r, cortex_subcort_lm, cortex_subcort_rm (one hemisphere with the opposite subcortex shown opaque), cortex_subcort (dorsal view of both).
+
+**Per-map style: `style.overlays[i]`**
+
+- `colormap`: a matplotlib name (list below). `colormapMode`: "auto" | "sequential" | "diverging".
+- `threshold`: hide values whose magnitude is below it (null = the threshold used when the map was loaded; lower values than that cannot reveal more). `clim`: [min, max] colour limits, a single number v for [-v, v] or [0, v], or null for automatic. `positiveOnly`: true | false. `gamma`: colour-scale curve, 1 = linear, default 0.5 lifts weak values up the scale. `hidden`: true | false.
+- `voxel.representation`: "blocky" (voxel cubes) | "smooth" (smooth blobs) | "surface" (sampled onto the cortex). `voxel.subcortexRepresentation`: "blocky" | "smooth". `voxel.opacity` 0..1. `voxel.clusterMin` (hide clusters smaller than this many voxels). `voxel.edges` {enabled, mode "auto" | "outer" | "full", color, width, opacity}. `voxel.veil` {strength 0..1, color} fades far blobs. `voxel.depthMode` "manual" | "clusters" | "anatomy".
+
+**Global style**
+
+- `cortexSurface`: "pial" (folded) | "white" | "inflated" (smooth). `glass` {maxOpacity 0..2 glass tint, 0 = clear; color}. `anatomy` {color, maxOpacity}. Set `glass.color` and `anatomy.color` together to recolour the brain.
+- `outline` {enabled, width px 0.3..8, threshold 0.001..0.02 (higher = fewer fold lines), color, anatomyColor (subcortex lines, null = color), silhouette {color, width} (outer contour, null = same as fold lines), overVoxels, overVoxelOpacity 0..1}.
+- `parcellation` {enabled, atlas, color, width, opacity, maskMedialWall}: atlas borders on the cortex. Atlases: dk68, schaefer100_7, schaefer100_17, schaefer200_7, schaefer200_17, schaefer400_7, schaefer400_17, schaefer1000_7, schaefer1000_17.
+- `margin` 0.8..1.1 (smaller packs brains closer). `tilt` {azimuth, elevation} oblique tilt in degrees. `lighting` {directional 0..4, ambient 0..4, headlight}.
+- `sliceAnatomy` (show the T1 on cut faces) and `cutOverlay` {enabled, slabMm, interpolation "linear" | "nearest", opacity} apply to panels with a `slice`.
+- Colours are "#rrggbb" strings.
+
+Colormaps: Blues, BrBG, BuGn, BuPu, CMRmap, GnBu, Grays, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd, Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, Wistia, YlGn, YlGnBu, YlOrBr, YlOrRd, afmhot, autumn, berlin, binary, bone, brg, bwr, cividis, cool, coolwarm, copper, cubehelix, flag, gist_earth, gist_gray, gist_grey, gist_heat, gist_ncar, gist_rainbow, gist_stern, gist_yarg, gist_yerg, gnuplot, gnuplot2, gray, grey, hot, hsv, inferno, jet, magma, managua, nipy_spectral, ocean, pink, plasma, prism, rainbow, seismic, spring, summer, terrain, turbo, twilight, twilight_shifted, vanimo, viridis, winter. Add _r to any name to reverse it.
+
+## Docs
+
+- [Using Comicbrain with an AI assistant](https://github.com/gregetarian/comic/blob/main/docs/ai-assistants.md): the Ask AI round trip and the render loop
+- [Reusing figure.json](https://github.com/gregetarian/comic/blob/main/docs/reusing-figure-json.md): rendering a browser recipe with new data, overlay slots, mixed inputs
+- [Usage guide](https://github.com/gregetarian/comic/blob/main/docs/usage.md): command line and Python reference
+- [Publication figures](https://github.com/gregetarian/comic/blob/main/docs/publication-figures.md): colour scales and figure advice
+
+## Optional
+
+- [Source code](https://github.com/gregetarian/comic)
+- [Methods](https://github.com/gregetarian/comic/blob/main/METHODS.md): how maps are processed and drawn

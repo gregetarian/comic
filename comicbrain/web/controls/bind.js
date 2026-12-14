@@ -466,14 +466,16 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
     // Touching the silhouette colour or width splits each anatomical group's outer contour
     // from its fold lines (see style.outline.silhouette in config-schema). Until then both
     // values inherit and each group draws folds + contour in a single pass.
-    const sil = (s.outline.silhouette ||= { enabled: true, color: null, width: null });
+    // Resolved on every use, like `p` below: loading a style preset or an AI edit can replace
+    // s.outline, and a captured object would leave these controls writing to a stale copy.
+    const sil = () => (s.outline.silhouette ||= { enabled: true, color: null, width: null });
     color('c-line-color', s.outline.color, (hex) => { s.outline.color = hex; apply(); });
     color('c-line-anat-color', s.outline.anatomyColor ?? s.outline.color, (hex) => { s.outline.anatomyColor = hex; apply(); });
-    color('c-sil-color', sil.color ?? s.outline.color, (hex) => { sil.color = hex; apply(); });
-    slider('c-sil-width', sil.width ?? s.outline.width, (v) => { sil.width = v; apply(); }, { min: 0.3, max: 12, step: 0.1 });
+    color('c-sil-color', sil().color ?? s.outline.color, (hex) => { sil().color = hex; apply(); });
+    slider('c-sil-width', sil().width ?? s.outline.width, (v) => { sil().width = v; apply(); }, { min: 0.3, max: 12, step: 0.1 });
     const silReset = $('c-sil-reset');
     if (silReset) silReset.addEventListener('click', () => {
-        sil.color = null; sil.width = null; s.outline.anatomyColor = null;
+        const o = sil(); o.color = null; o.width = null; s.outline.anatomyColor = null;
         const c = $('c-sil-color'); if (c) c.value = s.outline.color;
         const a = $('c-line-anat-color'); if (a) a.value = s.outline.color;
         const w = $('c-sil-width');
@@ -485,11 +487,11 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
     // Colour/width are pure style (applyStyle pushes a uniform). Enabling, changing atlas, or
     // changing `smooth` needs the label field fetched and/or the distance field re-derived, so
     // those go back to main.js through onParcellation.
-    const p = (s.parcellation ||= { enabled: false, atlas: null, color: '#1a1a1a', width: 2.0 });
-    color('c-parc-color', p.color, (hex) => { p.color = hex; apply(); });
-    slider('c-parc-width', p.width, (v) => { p.width = v; apply(); }, { min: 0.4, max: 8, step: 0.1 });
-    toggle('c-parc', p.enabled, (on) => { onParcellation?.({ enabled: on }); });
-    toggle('c-parc-mask', p.maskMedialWall, (on) => { p.maskMedialWall = on; onParcellation?.({ mask: true }); });
+    const p = () => (s.parcellation ||= { enabled: false, atlas: null, color: '#1a1a1a', width: 2.0 });
+    color('c-parc-color', p().color, (hex) => { p().color = hex; apply(); });
+    slider('c-parc-width', p().width, (v) => { p().width = v; apply(); }, { min: 0.4, max: 8, step: 0.1 });
+    toggle('c-parc', p().enabled, (on) => { onParcellation?.({ enabled: on }); });
+    toggle('c-parc-mask', p().maskMedialWall, (on) => { p().maskMedialWall = on; onParcellation?.({ mask: true }); });
     const atlasSel = $('c-parc-atlas');
     if (atlasSel) atlasSel.addEventListener('change', () => onParcellation?.({ atlas: atlasSel.value }));
 

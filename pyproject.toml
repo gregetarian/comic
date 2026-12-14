@@ -68,7 +68,7 @@ include = ["comicbrain*", "comic"]    # `comic` is the import alias kept from be
 comicbrain = [
     "web/**/*.js", "web/**/*.html", "web/**/*.json", "web/**/*.png", "web/**/*.css",
     "web/**/*.glb", "web/**/*.bin", "web/**/*.gz", "web/**/*.whl",
-    "web/**/*.py", "web/**/*.nii.gz", "web/**/*.woff", "web/vendor/VERSION",
+    "web/**/*.py", "web/**/*.nii.gz", "web/**/*.woff", "web/vendor/VERSION", "web/llms.txt",
 ]
 
 # Lint for BUGS (pyflakes), not formatting. The codebase deliberately uses a compact

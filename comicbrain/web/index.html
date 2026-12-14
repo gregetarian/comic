@@ -159,6 +159,32 @@
     #template-qa-modal { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center;
       justify-content: center; background: rgba(20,28,38,0.45); backdrop-filter: blur(2px); padding: 24px; }
     #template-qa-modal[hidden] { display: none; }
+    /* Ask AI: copy a prompt into any chat assistant, paste its reply back */
+    #ai-modal { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center;
+      background: rgba(20,28,38,0.45); backdrop-filter: blur(2px); padding: 24px; }
+    #ai-modal[hidden] { display: none; }
+    #ai-modal .ai-card { position: relative; width: min(620px, 100%); max-height: 88vh; overflow: auto; background: #fff;
+      border-radius: 10px; box-shadow: 0 12px 48px rgba(0,0,0,0.35); padding: 22px 26px 22px; color: #27313d; }
+    #ai-modal h2 { margin: 0 0 4px; font-size: 19px; color: #1f2a37; }
+    #ai-modal .ai-sub, #ai-modal .ai-foot { margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: #59636f; }
+    #ai-modal .ai-foot { margin: 14px 0 0; }
+    #ai-modal .ai-foot a { color: #4a90d9; }
+    #ai-modal ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 12px; font-size: 12.5px; color: #333; }
+    #ai-modal label { display: block; font-weight: 600; margin-bottom: 4px; }
+    #ai-modal textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #c9d1db; border-radius: 5px;
+      resize: vertical; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #27313d; }
+    #ai-modal #ai-request { font-family: inherit; font-size: 12.5px; line-height: 1.45; }
+    #ai-modal details { margin-top: 6px; }
+    #ai-modal summary { cursor: pointer; color: #4a90d9; font-size: 12px; }
+    #ai-modal .ai-actions { display: flex; gap: 8px; margin-top: 6px; }
+    #ai-modal .ai-close { position: absolute; top: 10px; right: 12px; width: 26px; height: 26px; border: none;
+      background: #eef1f5; border-radius: 6px; color: #556; font-size: 14px; cursor: pointer; }
+    #ai-modal .ai-close:hover { background: #e0e5ec; }
+    .ai-status { margin-top: 12px; font-size: 12px; line-height: 1.5; border-radius: 6px; padding: 8px 10px; background: #f4f6f9; }
+    .ai-status:empty { display: none; }
+    .ai-status.ok { color: #24723a; } .ai-status.warn { color: #7a5200; } .ai-status.err { color: #a52a24; }
+    .ai-status ul { margin: 4px 0 0; padding-left: 16px; color: #333; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+    .ai-status ul.ai-warn { color: #7a5200; font-family: inherit; font-size: 12px; }
     .qa-card { position: relative; width: min(560px, 100%); background: #fff; border-radius: 10px;
       box-shadow: 0 12px 48px rgba(0,0,0,0.35); padding: 22px 26px 24px; color: #27313d; }
     .qa-card h2 { margin: 0 0 4px; font-size: 19px; }
@@ -299,6 +325,7 @@
         <span class="sw" title="Layout: pick a built-in panel arrangement, or save/load your own to this browser"><span>layout</span><select class="btn" id="c-layout"></select></span>
         <button class="btn" id="c-presets" title="Style presets: save the current colormaps + parameters to your browser or a JSON file, and load them back onto the visible brains">Presets</button>
         <button class="btn" id="c-cli" title="Copy ready terminal/Python reproduction code; lossless figures also download figure.json">Copy CLI</button>
+        <button class="btn" id="c-ai" title="Edit this figure by describing it to an AI chat assistant (ChatGPT, Claude, Gemini and others): copy a prompt, then paste the reply back. Only settings and file names are shared, never your maps.">Ask AI</button>
         <button class="btn" id="c-help" title="How to use Comicbrain — a quick guide to every feature">? Help</button>
         <span class="zoomcluster" title="Zoom / pan the whole canvas — the brain size is fixed; scroll to zoom, drag empty space to pan">
           <button class="btn" id="c-zoom-out">–</button>
@@ -413,6 +440,7 @@
           <ul>
             <li><b>Save brain</b> full-res PNG · <b>Save bars</b> the colorbars · <b>GIF</b> a spinning turntable · <b>Colorbar</b> show/hide.</li>
             <li><b>Copy CLI</b> — in Free Canvas, download <code>figure.json</code> and copy ready terminal/Python commands containing every loaded map. Replace filenames with disk paths if needed; their left-to-right order selects the saved colour/style slots.</li>
+            <li><b>Ask AI</b>: describe a change in words to any AI chat assistant. Copy the prompt, paste the assistant's reply back, then <b>Apply</b> (or <b>Undo</b>). Only settings and file names are shared, never your maps.</li>
           </ul>
         </section>
       </div>
@@ -421,6 +449,26 @@
         <a href="https://github.com/gregetarian/comic" target="_blank" rel="noopener">Source on GitHub</a>
         <a href="https://buymeacoffee.com/semilanceata" target="_blank" rel="noopener">Buy me a coffee ☕</a>
       </div>
+    </div>
+  </div>
+  <!-- Ask AI dialog (controls/assistant-panel.js; parsing and validation in core/assistant.js) -->
+  <div id="ai-modal" hidden>
+    <div class="ai-card" role="dialog" aria-modal="true" aria-labelledby="ai-title">
+      <button class="ai-close" id="ai-close" title="Close (Esc)">✕</button>
+      <h2 id="ai-title">Edit with an AI assistant</h2>
+      <p class="ai-sub">Works with any chat assistant, such as ChatGPT, Claude or Gemini. The prompt contains this figure's settings and your file names; your maps never leave this browser.</p>
+      <ol>
+        <li><label for="ai-request">Say what you want</label>
+          <textarea id="ai-request" rows="2" placeholder="e.g. thinner black outlines, magma for the first map, and just the two lateral views side by side"></textarea></li>
+        <li><button class="btn" id="ai-copy">Copy prompt</button> then paste it into your AI chat and send it.
+          <details id="ai-prompt-details"><summary>Show the prompt</summary>
+            <textarea id="ai-prompt-text" rows="8" readonly aria-label="Prompt text"></textarea></details></li>
+        <li><label for="ai-reply">Paste the assistant's whole reply</label>
+          <textarea id="ai-reply" rows="6" placeholder="Paste the reply here, including its ```json block"></textarea>
+          <div class="ai-actions"><button class="btn" id="ai-apply" title="Apply the reply (Ctrl+Enter)">Apply</button><button class="btn" id="ai-undo" disabled>Undo</button></div></li>
+      </ol>
+      <div id="ai-status" class="ai-status" role="status" aria-live="polite"></div>
+      <p class="ai-foot">Keep chatting to refine the figure: paste each new reply and Apply again. If you change the figure by hand in between, copy a fresh prompt so the assistant sees the current settings. Working in a coding assistant or the terminal instead? See the <a href="https://github.com/gregetarian/comic/blob/main/docs/ai-assistants.md" target="_blank" rel="noopener">AI assistants guide</a>.</p>
     </div>
   </div>
   <!-- three.js r170 vendored offline under web/vendor/ (no CDN; renders are deterministic).
@@ -435,7 +483,7 @@
   }
   </script>
   <script type="module">
-    import('./app/main.js?v=fslr-v2').catch((err) => {
+    import('./app/main.js?v=ai-v1').catch((err) => {
       console.error(err);
       const el = document.getElementById('loading');
       if (el) el.textContent = 'Error: ' + err.message;
