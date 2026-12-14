@@ -13,11 +13,20 @@ jobs:
   # ---- Fast, required: lint + pure pytest (no headless browser) -------------------------
   python:
     name: python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.11", "3.13"]
+        # ubuntu-latest became Ubuntu 26.04 in late 2026, and setup-python publishes no Python 3.9
+        # build for it (3.9 reached end of life in October 2025). The oldest supported Python is
+        # therefore tested on Ubuntu 24.04, which still has one.
+        include:
+          - python-version: "3.9"
+            os: ubuntu-24.04
+          - python-version: "3.11"
+            os: ubuntu-latest
+          - python-version: "3.13"
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -52,6 +61,7 @@ jobs:
           --ignore=tests/test_view_transform.py
           --ignore=tests/test_browser_cli_replay.py
           --ignore=tests/test_volume_only.py
+          --ignore=tests/test_subcortex_render.py
 
   # ---- Fast, required: the browser-core JS unit tests (node's built-in test runner) ------
   node:
@@ -102,3 +112,4 @@ jobs:
           tests/test_ui_defaults.py
           tests/test_view_transform.py
           tests/test_volume_only.py
+          tests/test_subcortex_render.py

@@ -11,22 +11,22 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=dk68-v1';
+import { resolveConfig } from '../core/presets.js?v=fslr-v2';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
-import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=fslr-v1';
-import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=dk68-v1';
+import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=fslr-v2';
+import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=fslr-v2';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
-import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v1';
-import { createEngine } from '../scene/renderer.js?v=fslr-v1';
-import { createColorbar } from '../controls/colorbar.js?v=dk68-v1';
+import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v2';
+import { createEngine } from '../scene/renderer.js?v=fslr-v2';
+import { createColorbar } from '../controls/colorbar.js?v=fslr-v2';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=dk68-v1';
-import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v1';
-import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=dk68-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=fslr-v2';
+import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
+import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
 import { exportSpinGif } from '../controls/gif-export.js?v=dk68-v1';
-import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=fslr-v1';
-import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v1';
-import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder } from '../core/parcel-values.js?v=dk68-v1';
+import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=fslr-v2';
+import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v2';
+import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex } from '../core/parcel-values.js?v=fslr-v2';
 import { askAtlas } from '../controls/atlas-prompt.js?v=dk68-v1';
 import { createSessionState } from './state.js?v=dk68-v1';
 
@@ -701,7 +701,15 @@ async function atlasPayloadPresent(name, spec) {
 
 async function loadParcelValues(file, thr, note) {
     setLoading('Reading ' + file.name + '…', note);
-    const parsed = parseValueTable(await file.text());
+    let parsed = parseValueTable(await file.text());
+    // A cortex + subcortex table: the aseg rows colour the subcortical meshes through this
+    // overlay's scale, and the remaining rows must then cover the whole atlas.
+    let subcortex = null;
+    if (parsed.names) {
+        const split = splitSubcortex(parsed.names, parsed.values);
+        parsed = split.cortex;
+        subcortex = split.subcortex;
+    }
 
     // Offer only atlases whose payload this install actually has (index.json is committed but the
     // non-redistributable atlases are git-ignored, so it can over-promise on a fresh clone).
@@ -743,7 +751,7 @@ async function loadParcelValues(file, thr, note) {
             + ' cannot be matched up safely.');
 
     const ordered = parsed.names
-        ? namedValuesToParcelOrder(parsed.names, parsed.values, atlas)
+        ? namedValuesToParcelOrder(parsed.names, parsed.values, atlas, !!subcortex)
         : parsed.values;
     const maps = valuesToVertexMaps(ordered, atlas);
 
@@ -753,7 +761,7 @@ async function loadParcelValues(file, thr, note) {
     // leaving the cortex showing through there. Matches the CLI's --parcel-values behaviour.
     const eps = 1e-9;
     const { meta, buffers } = await processParcelValues(maps.lh, maps.rh, name, eps,
-        (m) => setLoading(m, note));
+        (m) => setLoading(m, note), subcortex);
     const clash = cortexMeshClash(meta);
     if (clash) {
         setLoading('Cannot mix cortical meshes in one figure.', clash + ' Parcel tables are painted on fsaverage.');
@@ -761,9 +769,10 @@ async function loadParcelValues(file, thr, note) {
         return;
     }
     // surfaceBase makes the cortical sheet SOLID. Without it the unpainted medial wall is a hole
-    // in the geometry, and you see the far side of the same hemisphere through it.
+    // in the geometry, and you see the far side of the same hemisphere through it. Cortex +
+    // subcortex tables default to linear Managua, matching the CLI (limits come from the meta).
     addOverlay(meta, buffers, { surface: true, parcel: true, file, atlas: atlasName, threshold: eps },
-        { threshold: eps, voxel: { surfaceBase: '#cccccc' } });
+        { threshold: eps, voxel: { surfaceBase: '#cccccc' }, ...(subcortex ? { colormap: 'managua', gamma: 1 } : {}) });
 
     // The borders that go with the data, on the atlas we just resolved.
     config.style.parcellation.atlas = atlasName;
