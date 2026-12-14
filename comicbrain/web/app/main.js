@@ -19,7 +19,7 @@ import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
 import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=sheet-v1';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v2';
-import { createEngine } from '../scene/renderer.js?v=region-v1';
+import { createEngine } from '../scene/renderer.js?v=stroke-v1';
 import { createColorbar } from '../controls/colorbar.js?v=sheet-v1';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
 import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=sheet-v1';
@@ -1285,7 +1285,7 @@ function saveBrain() {
         const savePr = Math.max(1, Math.min(6, Math.max(basePr, 4), maxSafePr));
 
         engine.setPixelRatio(savePr);
-        // Outline widths live in device texels. Scale only by the ratio change so the saved
+        // Outline widths live in device px. Scale only by the ratio change so the saved
         // lines retain exactly the same CSS-space thickness as the live viewer.
         engine.scaleOutlines(savePr / basePr);
         engine.resize(cssW, cssH);

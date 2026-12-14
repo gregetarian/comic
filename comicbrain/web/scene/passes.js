@@ -1,10 +1,20 @@
 /**
  * passes.js — depth-edge outline pass + its depth materials. Browser side.
  *
- * Renders a layer's view-space depth into a device-resolution target, then a
- * screen-space quad detects depth discontinuities → silhouette lines. Separate
- * passes draw cortex and subcortex line art; per-overlay passes draw faint voxel edges
- * with threshold-aware depth materials so those edges track the live slider.
+ * Renders a layer's view-space depth into a device-resolution target, then screen-space quads
+ * turn it into lines. The cortex and subcortex lines are STROKES: a mark pass finds the boundary
+ * points (folds, region borders, the silhouette), a few passes tidy them, and a stroke pass draws a
+ * round brush along them (see "Stroked outlines" below). Per-overlay passes draw faint voxel edges
+ * with the four-tap test (outlineFrag) and threshold-aware depth materials, so those edges track
+ * the live slider.
+ *
+ * LINE WIDTH (uLineWidth) is the stroke's full thickness in output pixels (device px at the
+ * render's pixel ratio), the same across and along the panel and in every grid. Each panel's
+ * view is drawn over the WHOLE canvas-sized depth target, so one target texel is a different
+ * fraction of a panel pixel across and up (in a 1×2 grid, half a pixel across and a whole one
+ * up). The shaders therefore step in PANEL pixels (uPanelPx, set per panel by update()), never
+ * in target texels: stepping in texels made a 1×2 figure's horizontal lines twice as thick as
+ * its vertical ones, and thinned every line as panels were added.
  *
  * DEPTH-TARGET ENCODING (every material that writes into one of these targets):
  *   R = view-space depth / 500   (the cut cap writes it NEGATED, as its own marker)
@@ -81,12 +91,14 @@ void main(){ if (gbSliceDiscard(vWorldPos)) discard; gl_FragColor = vec4(-vDepth
 }
 
 const outlineFrag = `
-uniform sampler2D tDepth; uniform vec2 uResolution; uniform float uLineWidth, uThreshold, uOpacity; uniform vec3 uColor;
+uniform sampler2D tDepth; uniform vec2 uPanelPx; uniform float uLineWidth, uThreshold, uOpacity; uniform vec3 uColor;
 uniform float uVeilApply, uNearZ, uFarZ, uVeilStrength, uVeilK; uniform vec3 uVeilColor;
 uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uClipOverlapMode, uBgMode;
 varying vec2 vUv;
 void main(){
-    vec2 texel = 1.0/uResolution; float w = uLineWidth;
+    // Taps half the line width away, in panel pixels: a pixel nearer than that to a depth step
+    // has the step between its taps, so the stroke is uLineWidth px thick in every direction.
+    vec2 texel = 1.0/uPanelPx; float w = 0.5*uLineWidth;
     vec2 t0 = vec2(texel.x*w,0.), t1 = vec2(0.,texel.y*w);
     vec4 C = texture2D(tDepth, vUv);
     vec4 L = texture2D(tDepth, vUv-t0), R = texture2D(tDepth, vUv+t0);
@@ -149,78 +161,226 @@ void main(){
     gl_FragColor = vec4(col, s*uOpacity);
 }`;
 
-// Longest march (device px) of the region outline: half the widest stroke it can draw.
-const MAX_REGION_STEPS = 64;
+// ── Stroked outlines: the cortex lines (folds) and the subcortex lines (region borders) ──────────
+//
+// Screen-space passes per panel. The MARK pass (marksFrag) finds the boundary points beside each
+// pixel from its 5×5 neighbourhood in the depth target, once, and stores them in a marks target laid
+// out like the canvas. For folds, seed and hysteresis passes then join up faint folds (below). The
+// PRUNE pass (pruneFrag) drops fragments only a few pixels long. The STROKE pass (strokeFrag) then
+// draws every pixel nearer than half the line width to a marked point, with an anti-aliased edge: a
+// round brush run along every boundary. So a line has the full width and strength along its whole
+// length, round ends, and is the same at every angle; and as each boundary point is decided once,
+// for every pixel it can reach, a line cannot break up into hatching or stars the way a test
+// repeated from each pixel's own point of view could.
+//
+// A FOLD (cortex) is a depth jump between neighbouring pixels of more than FOLD_JUMP × uThreshold:
+// where a gyrus hides the sulcus behind it. The far side of the jump is marked, at the point half way
+// to the nearer neighbour(s), so the stroke is centred on the jump, and a sulcus a pixel wide (nearer
+// neighbours on both sides) is one line along its middle. A REGION BORDER (subcortex) is a change of
+// region key (makeRegionDepthMaterial): each structure's contour and the border between two
+// structures, never the small depth steps inside one structure (the bumps of meshes built from 1 mm
+// voxels). The SILHOUETTE is where coverage changes, marked on the covered side.
+//
+// A faint fold's jump wavers about the threshold along its length, which would draw it as a row of
+// dashes. So folds have two thresholds, as an edge detector's hysteresis does: a jump of more than
+// FOLD_JUMP starts a line, and a weaker one, down to FOLD_JUMP_WEAK, only continues one. The mark
+// pass marks both, flagging the weak marks. A SEED pass (seedFrag) makes a strong mark weak unless
+// it belongs to a stretch the prune pass would keep, so only a line that would be drawn anyway can
+// start one. HYSTERESIS passes (hystFrag) then make a weak mark strong when it continues a strong
+// one within HYST_R px, each pass carrying a line HYST_R px further along its weak stretch, and the
+// prune pass drops the weak marks left over. A line thus runs on through a weak stretch for up to
+// twice the line width (hysteresisSteps), closing gaps up to twice that long; it never starts in one.
+//
+// A lone pixel unlike all of its neighbours (a sliver of the surface behind, seen through a gap
+// narrower than a pixel, or a tip poking through) is a speck, not a boundary: it is read as its
+// neighbours before marking, or it would draw as a round blot the size of the line.
+//
+// uBgMode: 0 = silhouette and interior lines, 1 = interior lines only (none within reach of the
+// background: a separate silhouette pass owns it), 2 = silhouette only.
 
-/** Region outline, for the subcortex (renders from makeRegionDepthMaterial's target).
- *
- *  A stroke of half-width uLineWidth is centred on every boundary where the region key changes:
- *  background to structure (the contour) or one structure to another. Each pixel marches outwards
- *  in 8 directions, one depth-target texel at a time (the same unit as the depth-edge outline's
- *  width, so both kinds of line match in a panel), and takes the distance to the first different
- *  key; the stroke covers pixels nearer than the half-width. Its edge is anti-aliased from a
- *  quarter-texel estimate of where each ray crosses the boundary. Two things set it apart from the
- *  depth-edge outline above. It never strokes a depth step inside one structure, so the bumps and
- *  creases of a mesh built from 1 mm voxels cannot leave short dashes. And a feature thinner than
- *  the stroke is stroked whole, where four taps a fixed distance apart drew a double line either
- *  side of it. The full-length march also keeps the stroke the same width at every angle (four
- *  axis taps make diagonals about 30% thinner).
- *
- *  uBgMode keeps its meaning: 0 = contours and borders, 1 = borders only (no stroke within reach
- *  of the background), 2 = contours only. */
-const regionOutlineFrag = `
-uniform sampler2D tDepth; uniform vec2 uResolution; uniform float uLineWidth, uOpacity; uniform vec3 uColor;
-uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uClipOverlapMode, uBgMode;
-varying vec2 vUv;
-float regionKey(vec2 uv) { vec4 t = texture2D(tDepth, uv); return t.g > 0.5 ? t.a : 0.0; }   // 0 = empty
-// Where between lo (same key as kC) and hi (a different key) the ray crosses the boundary: two
-// halvings place it to a quarter texel, which gives the stroke's edge its anti-aliasing.
-float crossing(vec2 dir, float lo, float hi, float kC, bool cov) {
-    for (int j = 0; j < 2; j++) {
-        float mid = 0.5 * (lo + hi);
-        float kM = regionKey(vUv + dir * mid);
-        bool differs = cov ? ((kM == 0.0) != (kC == 0.0)) : (kM != kC);
-        if (differs) hi = mid; else lo = mid;
-    }
-    return 0.5 * (lo + hi);
+// Fraction of uThreshold (the depth change the four-tap test looked for across a line width) that
+// makes a jump between neighbouring pixels a fold, and the smaller fraction that continues one.
+const FOLD_JUMP = 0.25, FOLD_JUMP_WEAK = 0.125;
+// Widest reach of the stroke pass, in device px: strokes up to 2 × (this − 1.25) px thick.
+const MAX_STROKE_REACH = 24;
+// Hysteresis: each pass carries a fold HYST_R px further along a weak stretch.
+const HYST_R = 2, MAX_HYST_STEPS = 16;
+// The prune pass keeps a mark with at least PRUNE_MIN marks of its kind within PRUNE_R px.
+const PRUNE_R = 3, PRUNE_MIN = 7;
+/** How many hysteresis passes a fold `lineWidth` device px thick gets: enough to carry it twice
+ *  its width along a weak stretch. */
+function hysteresisSteps(lineWidth) {
+    return Math.min(MAX_HYST_STEPS, Math.max(1, Math.ceil(2 * lineWidth / HYST_R)));
 }
-void main(){
-    vec2 texel = 1.0/uResolution;
-    vec4 C = texture2D(tDepth, vUv);
-    float kC = C.g > 0.5 ? C.a : 0.0;
-    float h = uLineWidth;
-    float dKey = 1e4, dCov = 1e4;        // distance to the nearest key change / coverage change
-    float near = C.g > 0.5 ? C.r : 1.0;  // nearest structure depth within reach (for the clip test)
-    // March each direction to its first key change and its first coverage change (whole texels),
-    // keeping the nearest of each; only those two crossings are then placed to a quarter texel.
-    float rKey = 1e4, rCov = 1e4;
-    vec2 dirKey = vec2(0.0), dirCov = vec2(0.0);
-    for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.78539816;
-        vec2 dir = vec2(cos(a), sin(a)) * texel;
-        bool keyFound = false;
-        for (int k = 1; k <= ${MAX_REGION_STEPS}; k++) {
-            float r = float(k);
-            if (r > h + 1.0) break;
-            vec4 S = texture2D(tDepth, vUv + dir * r);
-            float kS = S.g > 0.5 ? S.a : 0.0;
-            if (S.g > 0.5) near = min(near, S.r);
-            if (!keyFound && kS != kC) {
-                keyFound = true;
-                if (r < rKey) { rKey = r; dirKey = dir; }
+
+// The texel under a point, read a fraction of a texel past it. A panel pixel can fall exactly on a
+// texel corner (a panel half the canvas wide has two texels per pixel), where the nearest texel is
+// down to rounding, so two pixels reading the same point could get different texels; the nudge
+// makes it one.
+const AT = `
+vec4 at(vec2 off) {
+    vec2 T = vec2(textureSize(tDepth, 0));
+    return texelFetch(tDepth, ivec2(clamp(floor((vUv + off) * T + 0.25), vec2(0.0), T - 1.0)), 0);
+}`;
+
+// A mark is a point within half a pixel of a pixel's centre, kept as its offset from that centre in
+// two 8-bit channels; 0 = no mark. A border mark (RG) also carries its strength: its x is kept to
+// 1/126 px, as codes 1..127 when weak and 128..254 when strong.
+const MARK_CODE = `
+vec2 encMark(vec2 o) { return (floor((o + 0.5) * 253.0 + 0.5) + 1.0) / 255.0; }
+vec2 decMark(vec2 c) { return (floor(c * 255.0 + 0.5) - 1.0) / 253.0 - 0.5; }
+vec2 encBorder(vec2 o, bool strong) {
+    return vec2((floor((o.x + 0.5) * 126.0 + 0.5) + (strong ? 128.0 : 1.0)) / 255.0, encMark(o).y);
+}
+bool strongBorder(float r) { return r * 255.0 > 127.5; }
+vec2 decBorder(vec2 c) {
+    float x = floor(c.x * 255.0 + 0.5);
+    return vec2((x - (x > 127.5 ? 128.0 : 1.0)) / 126.0 - 0.5, decMark(c).y);
+}`;
+
+// Speck tests for marksFrag: x is the value (depth or key) of covered pixel k of the 5×5 window v/c.
+const FOLD_SPECK = `
+            int n = 0, nNear = 0, nFar = 0; float sum = 0.0;
+            for (int jj = -1; jj <= 1; jj++) for (int ii = -1; ii <= 1; ii++) {
+                int kk = k + jj*5 + ii;
+                if ((ii == 0 && jj == 0) || !c[kk]) continue;
+                n++; sum += v[kk];
+                if (v[kk] < x - jump) nNear++; else if (v[kk] > x + jump) nFar++;
             }
-            if ((kS == 0.0) != (kC == 0.0)) {
-                if (r < rCov) { rCov = r; dirCov = dir; }
-                break;
+            if (n >= 3 && (nNear == n || nFar == n)) x = sum / float(n);   // the mean of its neighbours`;
+const REGION_SPECK = `
+            int n = 0, same = 0;
+            for (int jj = -1; jj <= 1; jj++) for (int ii = -1; ii <= 1; ii++) {
+                int kk = k + jj*5 + ii;
+                if ((ii == 0 && jj == 0) || !c[kk]) continue;
+                n++; if (v[kk] == x) same++;
+            }
+            if (n >= 3 && same == 0) {           // the commonest key among its neighbours
+                int best = 0;
+                for (int jj = -1; jj <= 1; jj++) for (int ii = -1; ii <= 1; ii++) {
+                    int kk = k + jj*5 + ii;
+                    if ((ii == 0 && jj == 0) || !c[kk]) continue;
+                    int cnt = 0;
+                    for (int j2 = -1; j2 <= 1; j2++) for (int i2 = -1; i2 <= 1; i2++) {
+                        int k2 = k + j2*5 + i2;
+                        if (!(i2 == 0 && j2 == 0) && c[k2] && v[k2] == v[kk]) cnt++;
+                    }
+                    if (cnt > best) { best = cnt; x = v[kk]; }
+                }
+            }`;
+
+// Where a fold's depth change is spread over two or three pixels (a steep slope, or a jump split
+// between pixels), each of them is a jump and the line would bulge there. Only the biggest jump across
+// the fold is kept, as an edge detector thins its edges: `o` points from the centre (5×5 index 12,
+// centre-3×3 index 4) towards its nearer neighbours, rounded to one of the 8 directions, d; the mark
+// stays unless the jump to the next pixel that way (d) or the jump to the centre from the next pixel
+// the other way (-d) is bigger. Ties keep the jump nearest the near side, so one mark is left.
+const FOLD_THIN = `
+bool thinnest(vec2 o, float v[25], bool c[25], float e[9], float jump) {
+    if (length(o) < 0.1) return true;    // nearer on opposite sides: a sulcus a pixel wide
+    float a = floor(atan(o.y, o.x) / 0.78539816 + 0.5) * 0.78539816;
+    ivec2 d = ivec2(round(cos(a)), round(sin(a)));
+    float eN = e[(1 + d.y)*3 + 1 + d.x], eF = e[(1 - d.y)*3 + 1 - d.x];
+    float J = e[4] - eN;
+    if (J <= jump) return true;
+    int kN = (2 + d.y)*5 + 2 + d.x, kNN = (2 + 2*d.y)*5 + 2 + 2*d.x, kF = (2 - d.y)*5 + 2 - d.x;
+    float Jn = (c[kN] && c[kNN]) ? eN - v[kNN] : 0.0;
+    float Jf = c[kF] ? eF - e[4] : 0.0;
+    return !(Jn >= J || Jf > J);
+}`;
+
+/** The mark pass for `kind` 'fold' (depth jumps, the cortex) or 'region' (key changes, the subcortex).
+ *  Writes RG = the boundary mark, BA = the silhouette mark (see MARK_CODE). A fold mark is strong
+ *  when one of its jumps clears FOLD_JUMP; a region mark is always strong. */
+function marksFrag(kind) {
+    const fold = kind === 'fold';
+    return `
+uniform sampler2D tDepth; uniform vec2 uPanelPx; uniform float uThreshold;
+varying vec2 vUv;
+${AT}
+${MARK_CODE}
+${fold ? FOLD_THIN : ''}
+void main(){
+    vec2 px = 1.0/uPanelPx;              // one panel pixel, across and up
+    float v[25]; bool c[25];             // the 5×5 neighbourhood: ${fold ? 'depth' : 'region key'} and coverage
+    for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) {
+        vec4 t = at(vec2(float(i - 2), float(j - 2)) * px);
+        v[j*5 + i] = t.${fold ? 'r' : 'a'}; c[j*5 + i] = t.g > 0.5;
+    }
+    // The weak threshold: specks, marks and thinning all work down to it.
+    float jump = ${FOLD_JUMP_WEAK.toFixed(3)} * uThreshold, strong = ${FOLD_JUMP.toFixed(3)} * uThreshold;
+    float e[9];                          // the centre 3×3, each speck read as its neighbours
+    for (int j = 1; j <= 3; j++) for (int i = 1; i <= 3; i++) {
+        int k = j*5 + i; float x = v[k];
+        if (c[k]) {${fold ? FOLD_SPECK : REGION_SPECK}
+        }
+        e[(j - 1)*3 + i - 1] = x;
+    }
+    vec4 o = vec4(0.0);
+    if (c[12]) {
+        vec2 b = vec2(0.0), s = vec2(0.0); float nb = 0.0, ns = 0.0, big = 0.0;
+        for (int j = 1; j <= 3; j++) for (int i = 1; i <= 3; i++) {
+            if (i == 2 && j == 2) continue;
+            vec2 halfway = 0.5 * vec2(float(i - 2), float(j - 2));
+            float n = e[(j - 1)*3 + i - 1];
+            if (!c[j*5 + i]) { s += halfway; ns += 1.0; }
+            else if (${fold ? 'e[4] - n > jump' : 'n != e[4]'}) {
+                b += halfway; nb += 1.0; big = max(big, e[4] - n);
             }
         }
+        if (nb > 0.0 && ${fold ? 'thinnest(b / nb, v, c, e, jump)' : 'true'})
+            o.rg = encBorder(b / nb, ${fold ? 'big > strong' : 'true'});
+        if (ns > 0.0) o.ba = encMark(s / ns);
     }
-    // A crossing in (r-1, r) only needs placing when it can land on the stroke's edge.
-    if (rKey < 1e3) dKey = rKey > h - 0.5 ? crossing(dirKey, rKey - 1.0, rKey, kC, false) : rKey - 0.5;
-    if (rCov < 1e3) dCov = rCov > h - 0.5 ? crossing(dirCov, rCov - 1.0, rCov, kC, true) : rCov - 0.5;
-    float s = clamp(h + 0.5 - (uBgMode > 1.5 ? dCov : dKey), 0.0, 1.0);
-    if (uBgMode > 0.5 && uBgMode < 1.5 && (kC == 0.0 || dCov <= h)) s = 0.0;
+    gl_FragColor = o;
+}`;
+}
+
+// The stroke pass. The depth test is outlineFrag's (see there): a stroke under a nearer voxel is
+// hidden or scaled by uOverVoxelAlpha, and one under a hard occluder is hidden.
+const strokeFrag = `
+uniform sampler2D tDepth, tMarks; uniform vec2 uPanelPx; uniform vec4 uPanelRect;
+uniform float uLineWidth, uOpacity; uniform vec3 uColor;
+uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uClipOverlapMode, uBgMode;
+varying vec2 vUv;
+${AT}
+${MARK_CODE}
+void main(){
+    float h = 0.5*uLineWidth;            // half the stroke
+    float reach = h + 1.25;              // a mark (within half a pixel of its pixel) touches us from here
+    int R = int(min(ceil(reach), ${MAX_STROKE_REACH}.0));
+    ivec2 P = ivec2(floor(gl_FragCoord.xy));
+    ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
+    float dB2 = 1e8, dS2 = 1e8;          // squared distance to the nearest border / silhouette mark
+    for (int y = 0; y <= ${2 * MAX_STROKE_REACH}; y++) {
+        int dy = y - R;
+        if (dy > R) break;
+        int qy = P.y + dy;
+        if (qy < lo.y || qy > hi.y) continue;          // outside this panel: another panel's marks
+        for (int x = 0; x <= ${2 * MAX_STROKE_REACH}; x++) {
+            int dx = x - R;
+            if (dx > R) break;
+            int qx = P.x + dx;
+            vec2 q = vec2(float(dx), float(dy));
+            if (qx < lo.x || qx > hi.x || dot(q, q) > reach*reach) continue;
+            vec4 m = texelFetch(tMarks, ivec2(qx, qy), 0);
+            if (m.r > 0.0) { vec2 t = q + decBorder(m.rg); dB2 = min(dB2, dot(t, t)); }
+            if (m.b > 0.0) { vec2 t = q + decMark(m.ba); dS2 = min(dS2, dot(t, t)); }
+        }
+    }
+    float dB = sqrt(dB2), dS = sqrt(dS2);
+    vec4 C = at(vec2(0.0));
+    float d = uBgMode > 1.5 ? dS : (uBgMode > 0.5 ? dB : min(dB, dS));
+    float s = clamp(h + 0.5 - d, 0.0, 1.0);
+    if (uBgMode > 0.5 && uBgMode < 1.5 && (C.g < 0.5 || dS <= h)) s = 0.0;
     if (uClipApply > 0.5 && s > 0.0) {
+        // The nearest surface around the stroke: this pixel and taps half a line width away.
+        vec2 px = 1.0/uPanelPx;
+        vec4 tap[5];
+        tap[0] = C; tap[1] = at(vec2(h, 0.0)*px); tap[2] = at(vec2(-h, 0.0)*px);
+        tap[3] = at(vec2(0.0, h)*px); tap[4] = at(vec2(0.0, -h)*px);
+        float near = 1.0;
+        for (int i = 0; i < 5; i++) if (tap[i].g > 0.5) near = min(near, tap[i].r);
         vec4 clipSample = texture2D(uClipDepth, vUv);
         float rawClip = clipSample.r;
         float vd = abs(rawClip);
@@ -235,6 +395,85 @@ void main(){
         }
     }
     gl_FragColor = vec4(uColor, s*uOpacity);
+}`;
+
+// The seed pass, after the mark pass (folds only; see "Stroked outlines"): a strong border mark that
+// the prune pass would drop (fewer than PRUNE_MIN strong marks within PRUNE_R px) becomes weak.
+const seedFrag = `
+uniform sampler2D tMarks; uniform vec4 uPanelRect;
+${MARK_CODE}
+void main(){
+    ivec2 P = ivec2(floor(gl_FragCoord.xy));
+    vec4 m = texelFetch(tMarks, P, 0);
+    if (strongBorder(m.r)) {
+        ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
+        int n = 0;
+        for (int j = -${PRUNE_R}; j <= ${PRUNE_R}; j++) for (int i = -${PRUNE_R}; i <= ${PRUNE_R}; i++) {
+            ivec2 q = P + ivec2(i, j);
+            if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
+            if (strongBorder(texelFetch(tMarks, q, 0).r)) n++;
+        }
+        if (n < ${PRUNE_MIN}) m.r -= 127.0 / 255.0;     // codes 128..254 (strong) to 1..127 (weak)
+    }
+    gl_FragColor = m;
+}`;
+
+// A hysteresis pass, between the seed and prune passes (folds only): a weak border mark becomes
+// strong when it continues a strong one within HYST_R px. It continues it when it faces the same way
+// (a mark's offset points across its fold, to the nearer side; within 60°) and lies along the strong
+// mark's line rather than beside it: no more than 0.75 px across it. A steep surface seen at a grazing
+// angle has weak steps in every pixel beside its lines, and taking those in would thicken the lines.
+const hystFrag = `
+uniform sampler2D tMarks; uniform vec4 uPanelRect;
+${MARK_CODE}
+void main(){
+    ivec2 P = ivec2(floor(gl_FragCoord.xy));
+    vec4 m = texelFetch(tMarks, P, 0);
+    if (m.r > 0.0 && !strongBorder(m.r)) {
+        ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
+        vec2 o = decBorder(m.rg);
+        bool continues = false;
+        for (int j = -${HYST_R}; j <= ${HYST_R}; j++) for (int i = -${HYST_R}; i <= ${HYST_R}; i++) {
+            ivec2 q = P + ivec2(i, j);
+            if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
+            vec4 t = texelFetch(tMarks, q, 0);
+            if (!strongBorder(t.r)) continue;
+            vec2 oq = decBorder(t.rg);
+            // Across the strong mark's fold; a sulcus a pixel wide (no offset) takes this mark's.
+            vec2 n = length(oq) > 0.1 ? normalize(oq) : (length(o) > 0.1 ? normalize(o) : vec2(0.0));
+            bool facing = length(o) < 0.1 || length(oq) < 0.1 || dot(normalize(o), normalize(oq)) > 0.5;
+            if (facing && abs(dot(vec2(i, j) + oq - o, n)) <= 0.75) continues = true;
+        }
+        if (continues) m.r += 127.0 / 255.0;     // codes 1..127 (weak) to 128..254 (strong), same x
+    }
+    gl_FragColor = m;
+}`;
+
+// The prune pass, before the strokes: the weak border marks still left are dropped (no strong line
+// reached them), and a mark with fewer than PRUNE_MIN marks of its kind within PRUNE_R px (itself
+// included) is a fragment a few pixels long, which a round brush would turn into a blot; it is
+// dropped too. A line loses no more than its last PRUNE_R px or so at each end.
+const pruneFrag = `
+uniform sampler2D tMarks; uniform vec4 uPanelRect;
+${MARK_CODE}
+void main(){
+    ivec2 P = ivec2(floor(gl_FragCoord.xy));
+    vec4 m = texelFetch(tMarks, P, 0);
+    if (!strongBorder(m.r)) m.rg = vec2(0.0);
+    if (m.r > 0.0 || m.b > 0.0) {
+        ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
+        int nb = 0, ns = 0;
+        for (int j = -${PRUNE_R}; j <= ${PRUNE_R}; j++) for (int i = -${PRUNE_R}; i <= ${PRUNE_R}; i++) {
+            ivec2 q = P + ivec2(i, j);
+            if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
+            vec4 t = texelFetch(tMarks, q, 0);
+            if (strongBorder(t.r)) nb++;
+            if (t.b > 0.0) ns++;
+        }
+        if (nb < ${PRUNE_MIN}) m.rg = vec2(0.0);
+        if (ns < ${PRUNE_MIN}) m.ba = vec2(0.0);
+    }
+    gl_FragColor = m;
 }`;
 
 /** Threshold-aware depth material — discards voxels below the live threshold so
@@ -319,13 +558,22 @@ export class OutlinePass {
             uniforms: sliceUniforms(),   // cortex outline follows a Free Canvas cut (set per panel)
         });
         const col = new THREE.Color(opts.color ?? 0x000000);
+        // opts.marks: 'fold' (cortex) or 'region' (subcortex; needs makeRegionDepthMaterial) draws
+        // stroked lines (see "Stroked outlines"); without it, the four-tap outline (voxel edges).
+        this.marks = opts.marks ?? null;
         this.outlineMaterial = new THREE.ShaderMaterial({
-            // opts.regions: stroke region-key changes (subcortex; needs makeRegionDepthMaterial)
-            vertexShader: screenQuadVert, fragmentShader: opts.regions ? regionOutlineFrag : outlineFrag,
+            vertexShader: screenQuadVert,
+            fragmentShader: this.marks ? strokeFrag : outlineFrag,
             transparent: true, depthTest: false, depthWrite: false,
             uniforms: {
                 tDepth: { value: this.depthTarget.texture },
-                uResolution: { value: new THREE.Vector2(pw, ph) },
+                tMarks: { value: null },
+                // The current panel's size in device px (set by update()); the shaders step in it.
+                uPanelPx: { value: new THREE.Vector2(pw, ph) },
+                // The current panel's rectangle on the canvas in device px (set by update()), so the
+                // stroke pass reads only that panel's marks.
+                uPanelRect: { value: new THREE.Vector4(0, 0, pw, ph) },
+                // Stroke thickness in device px (see the header).
                 uLineWidth: { value: opts.width ?? 1.5 },
                 uThreshold: { value: opts.threshold ?? 0.004 },
                 uColor: { value: new THREE.Vector3(col.r, col.g, col.b) },
@@ -356,12 +604,41 @@ export class OutlinePass {
         this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outlineMaterial);
         this.quadScene = new THREE.Scene(); this.quadScene.add(this.quad);
         this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        if (this.marks) {
+            // Laid out like the canvas: each panel's marks land where its strokes are drawn.
+            this.marksTarget = new THREE.WebGLRenderTarget(pw, ph, {
+                minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false,
+            });
+            const u = this.outlineMaterial.uniforms;
+            this.marksMaterial = new THREE.ShaderMaterial({
+                vertexShader: screenQuadVert, fragmentShader: marksFrag(this.marks),
+                depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+                uniforms: { tDepth: u.tDepth, uPanelPx: u.uPanelPx, uThreshold: u.uThreshold },
+            });
+            this.marksScene = new THREE.Scene();
+            this.marksScene.add(new THREE.Mesh(this.quad.geometry, this.marksMaterial));
+            // The hysteresis and prune passes ping-pong between the two targets (renderMarks).
+            this.prunedTarget = this.marksTarget.clone();
+            const pass = (fragmentShader) => {
+                const material = new THREE.ShaderMaterial({
+                    vertexShader: screenQuadVert, fragmentShader,
+                    depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+                    uniforms: { tMarks: { value: null }, uPanelRect: u.uPanelRect },
+                });
+                const scene = new THREE.Scene();
+                scene.add(new THREE.Mesh(this.quad.geometry, material));
+                return [material, scene];
+            };
+            [this.seedMaterial, this.seedScene] = pass(seedFrag);
+            [this.hystMaterial, this.hystScene] = pass(hystFrag);
+            [this.pruneMaterial, this.pruneScene] = pass(pruneFrag);
+        }
     }
 
     setSize(width, height) {
         const pw = Math.round(width * this.pr), ph = Math.round(height * this.pr);
         this.depthTarget.setSize(pw, ph);
-        this.outlineMaterial.uniforms.uResolution.value.set(pw, ph);
+        if (this.marksTarget) { this.marksTarget.setSize(pw, ph); this.prunedTarget.setSize(pw, ph); }
     }
 
     /** Refresh only this layer's depth field. Used when another line pass must decide ownership
@@ -385,15 +662,58 @@ export class OutlinePass {
 
     /** Render outline for one viewport (vp in CSS px, GL bottom-left origin). `scissor` ({x,y,w,h},
      *  same units, inside the viewport) optionally limits the strokes to where they can occur, which
-     *  saves the region pass its per-pixel march over empty parts of the panel. */
+     *  saves the stroke pass its search over empty parts of the panel. */
     update(camera, x, y, w, h, scissor = null) {
         const r = this.renderer;
         this.renderDepth(camera);
+        const pr = r.getPixelRatio();
+        this.outlineMaterial.uniforms.uPanelPx.value.set(w * pr, h * pr);
+        if (this.marks) this.renderMarks(x, y, w, h, scissor);
         r.setViewport(x, y, w, h);
         if (scissor) r.setScissor(scissor.x, scissor.y, scissor.w, scissor.h);
         else r.setScissor(x, y, w, h);
         r.setScissorTest(true);
         r.render(this.quadScene, this.quadCamera);
+    }
+
+    /** The mark, seed, hysteresis and prune passes for one panel (same units as update()), into the
+     *  marks targets at the panel's own place on the canvas; the stroke pass then reads the last of
+     *  them. With a scissor, only the marks that strokes inside it can reach: each pass reads a few px
+     *  around each mark (PRUNE_R, HYST_R), so the passes run that much further out than the strokes. */
+    renderMarks(x, y, w, h, scissor) {
+        const r = this.renderer, pr = r.getPixelRatio(), u = this.outlineMaterial.uniforms;
+        // Where three.js puts the viewport (it rounds the device-px rectangle).
+        u.uPanelRect.value.set(Math.round(x * pr), Math.round(y * pr), Math.round(w * pr), Math.round(h * pr));
+        const fold = this.marks === 'fold';
+        const steps = fold ? hysteresisSteps(u.uLineWidth.value) : 0;
+        let sx = x, sy = y, sw = w, sh = h;
+        if (scissor) {
+            const reads = (fold ? PRUNE_R + steps * HYST_R : 0) + PRUNE_R;
+            const pad = (0.5 * u.uLineWidth.value + reads + 4) / pr;   // device px → CSS px
+            sx = Math.max(x, scissor.x - pad); sy = Math.max(y, scissor.y - pad);
+            sw = Math.min(x + w, scissor.x + scissor.w + pad) - sx;
+            sh = Math.min(y + h, scissor.y + scissor.h + pad) - sy;
+        }
+        // Each pass after the mark pass reads the target the one before wrote, and writes the other.
+        let src = this.prunedTarget, dst = this.marksTarget;
+        const run = (material, scene) => {
+            if (material) material.uniforms.tMarks.value = src.texture;
+            r.setRenderTarget(dst);
+            r.setViewport(x, y, w, h);
+            r.setScissor(sx, sy, sw, sh);
+            r.setScissorTest(true);
+            r.render(scene, this.quadCamera);
+            [src, dst] = [dst, src];
+        };
+        run(null, this.marksScene);
+        if (fold) {
+            run(this.seedMaterial, this.seedScene);
+            for (let i = 0; i < steps; i++) run(this.hystMaterial, this.hystScene);
+        }
+        run(this.pruneMaterial, this.pruneScene);
+        u.tMarks.value = src.texture;
+        r.setScissorTest(false);
+        r.setRenderTarget(null);
     }
 
     /** Free GPU resources. Called when the engine is rebuilt (overlay add/remove). */
@@ -402,5 +722,10 @@ export class OutlinePass {
         this.depthMaterial.dispose();
         this.outlineMaterial.dispose();
         this.quad.geometry.dispose();
+        if (this.marksTarget) {
+            this.marksTarget.dispose(); this.prunedTarget.dispose();
+            this.marksMaterial.dispose(); this.seedMaterial.dispose();
+            this.hystMaterial.dispose(); this.pruneMaterial.dispose();
+        }
     }
 }

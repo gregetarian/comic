@@ -295,8 +295,11 @@ def cli(argv=None):
     r.add_argument('--ambient', type=float, default=None)
     r.add_argument('--cortex-alpha', type=float, default=None)
     r.add_argument('--edge-thr', type=float, default=None)
-    r.add_argument('--line-w', type=float, default=None)
-    r.add_argument('--voxel-edge-w', type=float, default=None)
+    r.add_argument('--line-w', type=float, default=None,
+                   help='thickness of the fold and outline lines in output pixels, the same in every '
+                        'panel and direction (default 3.5)')
+    r.add_argument('--voxel-edge-w', type=float, default=None,
+                   help='thickness of the voxel/blob edge lines in output pixels (default 1.9)')
     r.add_argument('--voxel-alpha', type=float, default=None,
                    help='blob translucency 0..1 (default 1 = opaque, self-occluding). Below 1 the '
                         'blobs stop writing depth so you can see through them, which gives up exact '

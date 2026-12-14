@@ -79,6 +79,9 @@ export const DEFAULTS = {
         overlays: [],
         glass: { color: '#ffffff', maxOpacity: 0.0, minOpacity: 0.0, fresnelPower: 2.5, celBands: 3 },
         anatomy: { color: '#ffffff', maxOpacity: 0.14, opacity: 1.0 },
+        // Line widths (outline.width, silhouette.width, voxel.edges.width) are the stroke's full
+        // thickness in output pixels (device px at the render's pixel ratio), the same in every
+        // direction and in every panel, however many panels the figure has.
         // Higher threshold = fewer/weaker cortex lines (less sulcal density). anatomyWidthMul
         // scales the SUBCORTEX outline (its own pass) relative to the cortex line — 1.0 = uniform
         // with the cortex; set <1 to thin the densely-packed subcortical structures if desired.

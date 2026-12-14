@@ -20,7 +20,7 @@ import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=depth-auto-v3';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=region-v1';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=region-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=region-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=stroke-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
@@ -486,7 +486,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     let grid = layoutGrid({ width: W0, height: H0, ...config.layout.grid });   // design-space grid
     let outlineSaveScale = 1;   // Save-PNG supersampling factor for the cortex outline width (see scaleOutlines)
     const maxCellW = width, maxCellH = height;          // outline-pass targets track the VIEWPORT
+    // The cortex lines are strokes along the folds and the silhouette (passes.js, "Stroked
+    // outlines"), so each is drawn at full width and strength, a narrow sulcus included.
     const cortexOutline = new OutlinePass(renderer, scene, maxCellW, maxCellH, {
+        marks: 'fold',
         layer: 0, color: config.style.outline.color, width: config.style.outline.width, threshold: config.style.outline.threshold,
     });
     // Subcortex outline — its OWN pass on ANATOMY_LAYER so its width is independent of the cortex
@@ -496,10 +499,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // geometry and kept stroking structures the Free Canvas cut had already removed.
     // It strokes REGIONS (each structure's contour and the borders between structures), not depth
     // steps: the subcortical meshes come from 1 mm voxels, and their small bumps and creases drew as
-    // short feathered dashes. See regionOutlineFrag in passes.js.
+    // short feathered dashes. See "Stroked outlines" in passes.js.
     const anatomyDepthMat = makeRegionDepthMaterial(THREE.DoubleSide);
     const anatomyOutline = new OutlinePass(renderer, scene, maxCellW, maxCellH, {
-        regions: true,
+        marks: 'region',
         layer: ANATOMY_LAYER, color: config.style.outline.anatomyColor ?? config.style.outline.color,
         width: config.style.outline.width, threshold: config.style.outline.threshold,
         depthMaterial: anatomyDepthMat,
@@ -733,11 +736,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     }
 
     /** The part of panel `rect` (CSS px, GL bottom-left origin) where the subcortex outline can
-     *  draw: the projected bounding boxes of the visible subcortical meshes, padded by the stroke's
-     *  reach. `reach` is in depth-target texels. The target covers the whole canvas (at the pixel
-     *  ratio) with the panel stretched over it, so a texel spans at most rect.w / width CSS px
-     *  across and rect.h / height up; padding by that much is safe. Null when nothing is visible. */
-    function anatomyScissor(camera, rect, reach) {
+     *  draw: the projected bounding boxes of the visible subcortical meshes, padded by how far a
+     *  stroke `lineWidth` device px thick reaches past them (half of it, plus 2 px for rounding and
+     *  anti-aliasing). Null when nothing is visible. */
+    function anatomyScissor(camera, rect, lineWidth) {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const m of anatomyMeshes) {
             if (!m.visible) continue;
@@ -752,11 +754,11 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             }
         }
         if (!(x1 >= x0 && y1 >= y0)) return null;
-        const padX = (reach + 2) * rect.w / width, padY = (reach + 2) * rect.h / height;
-        const left = Math.max(rect.x, Math.floor(rect.x + (x0 + 1) / 2 * rect.w - padX));
-        const right = Math.min(rect.x + rect.w, Math.ceil(rect.x + (x1 + 1) / 2 * rect.w + padX));
-        const bottom = Math.max(rect.y, Math.floor(rect.y + (y0 + 1) / 2 * rect.h - padY));
-        const top = Math.min(rect.y + rect.h, Math.ceil(rect.y + (y1 + 1) / 2 * rect.h + padY));
+        const pad = (0.5 * lineWidth + 2) / renderer.getPixelRatio();   // device px → CSS px
+        const left = Math.max(rect.x, Math.floor(rect.x + (x0 + 1) / 2 * rect.w - pad));
+        const right = Math.min(rect.x + rect.w, Math.ceil(rect.x + (x1 + 1) / 2 * rect.w + pad));
+        const bottom = Math.max(rect.y, Math.floor(rect.y + (y0 + 1) / 2 * rect.h - pad));
+        const top = Math.min(rect.y + rect.h, Math.ceil(rect.y + (y1 + 1) / 2 * rect.h + pad));
         if (right <= left || top <= bottom) return null;
         return { x: left, y: bottom, w: right - left, h: top - bottom };
     }
@@ -1189,7 +1191,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     }
 
     // Scale every outline pass's line width by `f`. Outline width is in device
-    // texels, so a higher pixel ratio (Save-PNG supersampling) thins the lines;
+    // px, so a higher pixel ratio (Save-PNG supersampling) thins the lines;
     // the Save path multiplies by savePr/basePr here to keep the on-screen look.
     function scaleOutlines(f) {
         outlineSaveScale *= f;   // cortex outline width is recomputed per-panel from this each frame
