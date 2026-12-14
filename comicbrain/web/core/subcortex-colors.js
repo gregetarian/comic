@@ -7,7 +7,7 @@
  * colour bar — the same colormap, mode, limits and gamma, through the same colorizeValues — so one
  * colour means one value across cortex and subcortex.
  */
-import { resolveColormap, colorizeValues, deriveMaxAbs } from './colormap.js?v=atlas-categorical-v1';
+import { resolveColormap, colorizeValues, deriveMaxAbs } from './colormap.js?v=clim-v1';
 import { overlayStyle } from './config-schema.js?v=sheet-v1';
 
 /**

@@ -239,6 +239,9 @@ export function makeSharedVoxelUniforms(style = {}) {
         uGlintPow: { value: v.shininess ?? 80 },
         uBaseApply: { value: 0.0 },
         uMaskApply: { value: 0.0 },
+        // 1 once an atlas is loaded: aMask then marks the medial wall (0) on every surface sheet,
+        // which the threshold depth pass flags so no fold lines are drawn on a blank wall.
+        uWallKnown: { value: 0.0 },
         uMaskColor: { value: new THREE.Color(0xdcdcdc) },
         uBaseColor: { value: new THREE.Color(0xcccccc) },
         uNoDataColor: { value: new THREE.Color(0xcccccc) },

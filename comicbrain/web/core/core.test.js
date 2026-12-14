@@ -310,6 +310,23 @@ test('valueToT explicit [vmin,vmax] is a linear map across the whole LUT', () =>
     assert.ok(Math.abs(valueToT(5, 1, 'sequential', 0.5, false, false, cr) - Math.sqrt(0.5)) < 1e-6); // gamma lifts mid
 });
 
+test('valueToT explicit symmetric limits keep zero on a diverging map\'s centre at any gamma', () => {
+    const cr = [-12, 12];
+    for (const gamma of [0.5, 1, 2]) {
+        assert.equal(valueToT(0, 1, 'diverging', gamma, false, false, cr), 0.5);
+        for (const v of [1, 4, 9]) {
+            const up = valueToT(v, 1, 'diverging', gamma, false, false, cr);
+            const down = valueToT(-v, 1, 'diverging', gamma, false, false, cr);
+            assert.ok(up > 0.5 && down < 0.5, `${v} and ${-v} fall on opposite halves at gamma ${gamma}`);
+            assert.ok(Math.abs(up + down - 1) < 1e-12, `${v} and ${-v} mirror each other at gamma ${gamma}`);
+        }
+    }
+    // Gamma below 1 pushes a mid value out towards its end, as on the automatic diverging scale.
+    assert.ok(valueToT(-4, 1, 'diverging', 0.5, false, false, cr) < valueToT(-4, 1, 'diverging', 1, false, false, cr));
+    assert.equal(valueToT(-12, 1, 'diverging', 0.5, false, false, cr), 0);
+    assert.equal(valueToT(12, 1, 'diverging', 0.5, false, false, cr), 1);
+});
+
 test('deriveMaxAbs: an explicit clim overrides the data-derived fallback', () => {
     assert.equal(deriveMaxAbs(null, 7), 7);        // no clim -> data fallback
     assert.equal(deriveMaxAbs(8, 7), 8);           // scalar -> |v|

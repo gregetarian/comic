@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from comicbrain import pipeline as P
 from comicbrain.render import _wants_surface
@@ -178,9 +179,10 @@ if __name__ == "__main__":
     print("PASS — surface projection sampling + native surface overlays")
 
 
-def test_fslr_map_renders_on_fslr_shell_with_grey_no_data(tmp_path):
-    """Headless: an fs_LR 32k GIFTI is drawn on the bundled fs_LR mesh, its NaN vertices in the
-    no-data colour and its values through the colormap, at a threshold that hides neither."""
+def _render_fslr_half_no_data(tmp_path, outline=None):
+    """Headless: an fs_LR 32k GIFTI of 5.0 with its anterior half NaN (no data), on the pial fs_LR
+    mesh in a left lateral view; no data in pure green and the shading flat, so colours are exact.
+    `outline` is an optional style.outline. Returns the image as an RGB int array."""
     import gzip
     import nibabel as nib
     from PIL import Image
@@ -197,9 +199,16 @@ def test_fslr_map_renders_on_fslr_shell_with_grey_no_data(tmp_path):
     out = tmp_path / "fslr.png"
     render_to_png(None, str(out), surface_maps=[{"lh": str(tmp_path / "t.L.func.gii")}],
                   layout=build_layout("1x1", ["left_lateral"]),
-                  style={"voxel": {"noDataColor": "#00ff00", "emissive": 1.0}},
+                  style={"voxel": {"noDataColor": "#00ff00", "emissive": 1.0},
+                         **({"outline": outline} if outline else {})},
                   threshold=2.3, width=600, height=450, scale=1, colorbar=False, timeout_ms=90000)
-    px = np.asarray(Image.open(out).convert("RGB"), dtype=np.int32)
+    return np.asarray(Image.open(out).convert("RGB"), dtype=np.int32)
+
+
+def test_fslr_map_renders_on_fslr_shell_with_grey_no_data(tmp_path):
+    """Headless: an fs_LR 32k GIFTI is drawn on the bundled fs_LR mesh, its NaN vertices in the
+    no-data colour and its values through the colormap, at a threshold that hides neither."""
+    px = _render_fslr_half_no_data(tmp_path)
     r, g, b = px[..., 0], px[..., 1], px[..., 2]
     nodata = (g > 180) & (r < 90) & (b < 90)
     data = (r > 200) & (g > 200) & (b < 90)        # top of the default colormap (viridis yellow)
@@ -207,3 +216,28 @@ def test_fslr_map_renders_on_fslr_shell_with_grey_no_data(tmp_path):
     # left lateral view looks along +x, anterior (+y) is to the LEFT of the image
     xs = np.arange(px.shape[1])[None, :]
     assert (xs * nodata).sum() / nodata.sum() < (xs * data).sum() / data.sum()
+
+
+# overVoxels off leaves the clip target without the overlays, so the renderer records only the
+# blank pixels there: a separate path to the same result.
+@pytest.mark.parametrize("over_voxels", [True, False])
+def test_no_fold_lines_inside_a_no_data_patch(tmp_path, over_voxels):
+    """Headless: a no-data patch is a flat grey that is not cortex (an unmodelled medial wall is
+    one), so the folds inside it are not drawn: on the grey they read as stray scribbles, or as
+    lateral folds showing through the wall. The folds on the data beside it still are."""
+    from scipy import ndimage
+    px = _render_fslr_half_no_data(tmp_path, {"overVoxels": over_voxels})
+    r, g, b = px[..., 0], px[..., 1], px[..., 2]
+    nodata = (g > 180) & (r < 90) & (b < 90)
+    data = (r > 200) & (g > 200) & (b < 90)
+    ink = (r < 90) & (g < 90) & (b < 90)
+
+    def inside(region):
+        """The region with the strokes over it filled back in, less a margin at its edge (a fold
+        along the patch's edge keeps its full width, so it reaches a few pixels in)."""
+        return ndimage.binary_erosion(ndimage.binary_closing(region, iterations=4), iterations=8)
+
+    patch, painted = inside(nodata), inside(data)
+    assert patch.sum() > 5000 and painted.sum() > 5000
+    assert ink[patch].mean() < 0.002, f"{ink[patch].mean():.2%} of the no-data patch is fold ink"
+    assert ink[painted].mean() > 0.01, f"only {ink[painted].mean():.2%} of the data has folds"

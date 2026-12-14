@@ -373,7 +373,7 @@ class RenderSession:
                         raise RuntimeError(f"viewer error: {err}")
                     if colorbar_svg:
                         svg_bars = page.evaluate("""async () => {
-                            const {colorbarSVGs} = await import('./controls/colorbar.js?v=depth-auto-v3');
+                            const {colorbarSVGs} = await import('./controls/colorbar.js?v=clim-v1');
                             const e = window.__engine();
                             return colorbarSVGs(e.config, e.overlays, e.colormaps);
                         }""")
@@ -506,6 +506,16 @@ def render_batch(jobs, **session_kwargs):
     return outs
 
 
+def _label_font(px):
+    """A font about `px` pixels high: Pillow's scalable default font (Pillow 10.1 and later), or
+    its small fixed bitmap font on older versions."""
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=px)
+    except TypeError:
+        return ImageFont.load_default()
+
+
 def render_sweep(nifti, out, *, layout, param, values, cols=None, template_dir=None, **render_kwargs):
     """Small-multiples sweep (M10): render one panel per value of `param` ('cluster' or 'threshold')
     and montage them into a grid PNG, reusing ONE browser. clusterMin is a live filter; threshold
@@ -528,13 +538,22 @@ def render_sweep(nifti, out, *, layout, param, values, cols=None, template_dir=N
                 kw["style"] = st
             png, _ = s.render(nifti, layout=layout, colorbar=False, return_bytes=True, **kw)
             tiles.append((v, Image.open(io.BytesIO(png)).convert("RGB")))
-    tw, th = tiles[0][1].size
-    canvas = Image.new("RGB", (cols * tw, rows * th), "white")
-    label = f"{'k' if param == 'cluster' else 'thr'}="
+    # Cropped tiles can differ in size: each sits centred in a cell as big as the largest, under a
+    # label band. The label scales with the tile, so it stays legible however large the render is.
+    tw = max(t.width for _, t in tiles)
+    th = max(t.height for _, t in tiles)
+    font = _label_font(max(12, round(0.06 * tw)))
+    band = round(1.8 * font.size) if hasattr(font, "size") else 24
+    canvas = Image.new("RGB", (cols * tw, rows * (band + th)), "white")
+    draw = ImageDraw.Draw(canvas)
+    name = "cluster size" if param == "cluster" else "threshold"
     for i, (v, t) in enumerate(tiles):
-        x, y = (i % cols) * tw, (i // cols) * th
-        canvas.paste(t, (x, y))
-        ImageDraw.Draw(canvas).text((x + 8, y + 6), f"{label}{v:g}", fill="#333")
+        x, y = (i % cols) * tw, (i // cols) * (band + th)
+        canvas.paste(t, (x + (tw - t.width) // 2, y + band + (th - t.height) // 2))
+        label = f"{name} {v:g}"
+        left, top, right, bottom = draw.textbbox((0, 0), label, font=font)
+        draw.text((x + (tw - right + left) // 2 - left, y + (band - bottom + top) // 2 - top),
+                  label, fill="#333", font=font)
     canvas.save(out)
     print(f"Wrote sweep ({param}={','.join(f'{v:g}' for v in values)}) -> {out}")
     return out

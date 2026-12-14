@@ -12,15 +12,15 @@ import { frameContent, mergeAABB, viewDepthRange, viewDepthRangeOfPositions } fr
 import { normalize, sub } from '../core/units.js?v=depth-auto-v3';
 import { cameraBasis } from '../core/cameras.js?v=depth-auto-v3';
 import { visible } from '../core/visibility.js?v=depth-auto-v3';
-import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=atlas-categorical-v1';
+import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=clim-v1';
 import { overlayStyle } from '../core/config-schema.js?v=sheet-v1';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
-import { subcortexColors } from '../core/subcortex-colors.js?v=sheet-v1';
+import { subcortexColors } from '../core/subcortex-colors.js?v=clim-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
-import { createAnatomyCap } from './anatomy-cap.js?v=depth-auto-v3';
-import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=region-v1';
-import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=region-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=stroke-v1';
+import { createAnatomyCap } from './anatomy-cap.js?v=clim-v1';
+import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=clim-v1';
+import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=clim-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=clim-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
@@ -242,6 +242,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         const on = (parcLoaded && parc.maskMedialWall) ? 1 : 0;
         for (let i = 0; i < N; i++) {
             uniforms[i].uMaskApply.value = on;
+            // With an atlas loaded, aMask marks the medial wall on the sheets (setParcellation), so a
+            // wall left in the base grey is known to be blank: no fold lines are drawn on it.
+            uniforms[i].uWallKnown.value = parcLoaded ? 1 : 0;
             uniforms[i].uMaskColor.value.set(parc.maskColor ?? overlayStyle(config, i).surfaceBase ?? '#dcdcdc');
         }
     }
@@ -557,7 +560,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         renderer.setRenderTarget(null);
     }
 
-    function renderClipDepth(camera, target, anatomyOccluder, includeVoxels, capActive, cortexOccluder = false) {
+    /** `blankOnly`: with includeVoxels off, still record the overlay sheets' blank pixels (no data,
+     *  the medial wall), which the cortex fold marks skip; nothing else of the overlays is kept. */
+    function renderClipDepth(camera, target, anatomyOccluder, includeVoxels, capActive, cortexOccluder = false, blankOnly = false) {
         const prev = scene.overrideMaterial;
         renderer.setRenderTarget(target);
         renderer.setScissorTest(false);
@@ -570,11 +575,14 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         // Fold the nearest VOXEL depth in ONLY when voxel edges are shown — that clip exists so an
         // edge (and the cortex line over it) yields to a voxel genuinely in front. With smooth fills
         // (no edges) the cortex line-art should stay complete, so we DON'T let the volumes erase it.
-        if (includeVoxels) {
+        if (includeVoxels || blankOnly) {
             for (let i = 0; i < N; i++) {
                 clipCam.copy(camera); clipCam.layers.set(1 + i);
-                scene.overrideMaterial = edgePasses[i].depthMaterial;
+                const mat = edgePasses[i].depthMaterial;
+                mat.setBlankOnly(!includeVoxels);
+                scene.overrideMaterial = mat;
                 renderer.render(scene, clipCam);            // depth-tested: nearest accumulates
+                mat.setBlankOnly(false);
             }
         }
         if (cortexOccluder) {
@@ -938,9 +946,12 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             // pass made this dependency visible because clipTarget was only receiving voxel depth
             // when `anyEdges` was true. Render voxel depth whenever over-voxel line control is on.
             const wantsVoxelClip = anyEdges || !!config.style.outline.overVoxels || anyAutoDepth;
+            // A shown surface sheet needs the clip target too: its blank patches (no data, the
+            // medial wall) carry no fold lines, and the fold marks find them there.
+            const sheetShown = surfaceSheets.some((tm) => tm.mesh.visible);
             // Visible subcortex remains a hard occluder and never inherits vox-alpha strength.
-            const clip = wantsVoxelClip || showsAnatomy || capActive || anyAnatomyDepth;
-            if (clip) renderClipDepth(camera, clipTarget, showsAnatomy || anyAnatomyDepth, wantsVoxelClip, capActive, anyAnatomyDepth);
+            const clip = wantsVoxelClip || showsAnatomy || capActive || anyAnatomyDepth || sheetShown;
+            if (clip) renderClipDepth(camera, clipTarget, showsAnatomy || anyAnatomyDepth, wantsVoxelClip, capActive, anyAnatomyDepth, sheetShown);
             if (anyAutoDepth) renderClipDepth(camera, voxelOnlyDepthTarget, false, true, false, false);
             const prOcc = renderer.getPixelRatio();
             for (let i = 0; i < N; i++) {
@@ -984,6 +995,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uLineWidth.value = op.cortexFold.width * outlineSaveScale;
                 ou.uThreshold.value = op.threshold;
                 ou.uClipApply.value = clip ? 1.0 : 0.0;
+                ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
                 ou.uClipOverlapMode.value = trueDepthLines ? 0.0 : 1.0;
                 ou.uBgMode.value = op.foldBgMode;
@@ -1013,6 +1025,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uLineWidth.value = op.cortexSilhouette.width * outlineSaveScale;
                 ou.uThreshold.value = op.threshold;
                 ou.uClipApply.value = clip ? 1.0 : 0.0;
+                ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
                 ou.uClipOverlapMode.value = trueDepthLines ? 0.0 : 1.0;
                 ou.uBgMode.value = 2.0;

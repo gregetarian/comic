@@ -6,6 +6,8 @@ of every other kind Comicbrain reads, so this script samples those volumes onto 
     inputs/faces.nii.gz, language.nii.gz, default_network.nii.gz   copies of the bundled volumes
     inputs/lh.default_network.func.gii, rh.…                       fsaverage, 163,842 vertices each
     inputs/default_network_dk68.csv                                mean per Desikan-Killiany region
+    inputs/faces_schaefer1000_aseg.csv                             mean per Schaefer-1000 parcel and
+                                                                   per aseg subcortical structure
     inputs/language.dscalar.nii                                    HCP fs_LR 32k CIFTI; the medial
                                                                    wall is left out of the file
 
@@ -64,29 +66,61 @@ def _gifti(path, values):
     nib.save(nib.gifti.GiftiImage(darrays=[arr]), str(path))
 
 
+def _on_fsaverage(img):
+    """{hemi: per-vertex values}: six samples from the pial surface inward to the white surface."""
+    _, fsavg = _sidecar("cortex_surface")
+    out = {}
+    for hemi in ("lh", "rh"):
+        pial, inward = fsavg(hemi, "pial"), fsavg(hemi, "inward")
+        out[hemi] = np.mean([_sample(img, pial + f * inward) for f in np.linspace(0, 1, 6)], axis=0)
+    return out
+
+
+def _parcel_rows(atlas_name, on_fsaverage, prefix_hemi):
+    """'region,value' rows: the mean of the vertex values within each region of a bundled atlas."""
+    atlas = json.loads((DATA / "parcels" / f"{atlas_name}.json").read_text())
+    atlas["_atlas_name"] = atlas_name
+    rows = []
+    for hemi in ("lh", "rh"):
+        labels = parcels._labels_for_hemi(atlas, DATA / "parcels", hemi)
+        for index, (name, region_hemi) in enumerate(zip(atlas["names"], atlas["hemis"])):
+            if region_hemi == hemi:
+                region = f"{hemi}_{name}" if prefix_hemi else name
+                rows.append(f"{region},{on_fsaverage[hemi][labels == index].mean():.4f}")
+    return rows
+
+
+def _aseg_rows(img):
+    """'structure,value' rows: the mean of the volume over the voxels of each of the 14 aseg
+    structures in the bundled fsaverage aseg, named as Comicbrain names them ('L-Thalamus')."""
+    meta = json.loads((DATA / "aseg.json").read_text())
+    aseg = np.frombuffer(gzip.decompress((DATA / "aseg_uint8.bin.gz").read_bytes()), np.uint8)
+    aseg = aseg.reshape(meta["dims"], order=meta["order"])
+    affine = np.asarray(meta["affine"], float)
+    return [f"{name},{_sample(img, nib.affines.apply_affine(affine, np.argwhere(aseg == label))).mean():.4f}"
+            for label, name in parcels.ASEG_SUBCORTEX.items()]
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     for name in ("faces", "language", "default_network"):
         shutil.copy2(DATA / "defaults" / f"{name}.nii.gz", OUT / f"{name}.nii.gz")
 
-    # fsaverage: average six samples from the pial surface inward to the white surface.
-    dmn = nib.load(str(OUT / "default_network.nii.gz"))
-    _, fsavg = _sidecar("cortex_surface")
-    on_fsaverage = {}
+    # fsaverage: one GIFTI per hemisphere.
+    on_fsaverage = _on_fsaverage(nib.load(str(OUT / "default_network.nii.gz")))
     for hemi in ("lh", "rh"):
-        pial, inward = fsavg(hemi, "pial"), fsavg(hemi, "inward")
-        on_fsaverage[hemi] = np.mean([_sample(dmn, pial + f * inward) for f in np.linspace(0, 1, 6)], axis=0)
         _gifti(OUT / f"{hemi}.default_network.func.gii", on_fsaverage[hemi])
 
     # Desikan-Killiany: the mean of those vertex values within each of the 68 regions.
-    atlas = json.loads((DATA / "parcels" / "dk68.json").read_text())
-    rows = ["region,value"]
-    for hemi in ("lh", "rh"):
-        labels = parcels._labels_for_hemi(atlas, DATA / "parcels", hemi)
-        for index, (name, region_hemi) in enumerate(zip(atlas["names"], atlas["hemis"])):
-            if region_hemi == hemi:
-                rows.append(f"{hemi}_{name},{on_fsaverage[hemi][labels == index].mean():.4f}")
+    rows = ["region,value", *_parcel_rows("dk68", on_fsaverage, prefix_hemi=True)]
     (OUT / "default_network_dk68.csv").write_text("\n".join(rows) + "\n")
+
+    # Schaefer-1000 plus the 14 aseg structures: one 1,014-row table, the shape of a whole-brain
+    # model's output, with the cortical parcels and the subcortex on one scale.
+    faces = nib.load(str(OUT / "faces.nii.gz"))
+    rows = ["region,value", *_parcel_rows("schaefer1000_7", _on_fsaverage(faces), prefix_hemi=False),
+            *_aseg_rows(faces)]
+    (OUT / "faces_schaefer1000_aseg.csv").write_text("\n".join(rows) + "\n")
 
     # fs_LR 32k: one sample at each midthickness vertex; medial-wall vertices are not stored.
     language = nib.load(str(OUT / "language.nii.gz"))

@@ -27,7 +27,7 @@
  * makes the clip test read the empty background as a surface sitting in front.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=region-v1';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=clim-v1';
 
 /** Clear colour for every depth target: red = (R 1, G 0) = "far, no coverage".
  *  A colour primary is a fixed point of the sRGB transfer function, so it survives
@@ -289,9 +289,36 @@ bool thinnest(vec2 o, float v[25], bool c[25], float e[9], float jump) {
     return !(Jn >= J || Jf > J);
 }`;
 
+// Largest depth gap (view depth / 500, so 1 mm) between the cortex and a blank sheet pixel that
+// still counts as the same surface. The sheet is drawn on the cortex's own vertices, so the two agree
+// to rounding where the sheet is what is seen; a sheet seen through a hole is centimetres behind.
+const BLANK_DEPTH_TOL = 0.002;
+
+// A BLANK sheet pixel (see makeThresholdDepthMaterial) is a flat grey patch that is not cortex: no
+// data, the masked medial wall, or the atlas's medial wall left in the base colour. A fold whose
+// centre 3×3 is all blank lies inside such a patch: it is the wall's own relief, which would read as
+// stray scribbles on the grey (or, to the eye, as lateral folds showing through the wall), so it gets
+// no mark. A fold with any pixel of cortex beside it (the wall's edge) keeps its mark, so a line
+// along the edge keeps its full width. uBlankApply is set while the clip target holds the sheets.
+const FOLD_BLANK = `
+uniform sampler2D uClipDepth; uniform float uBlankApply;
+bool onBlank(float v[25], bool c[25], vec2 px) {
+    if (uBlankApply < 0.5) return false;
+    vec2 T = vec2(textureSize(uClipDepth, 0));
+    for (int j = 1; j <= 3; j++) for (int i = 1; i <= 3; i++) {
+        int k = j*5 + i;
+        if (!c[k]) return false;
+        vec2 uv = vUv + vec2(float(i - 2), float(j - 2)) * px;
+        vec4 q = texelFetch(uClipDepth, ivec2(clamp(floor(uv * T + 0.25), vec2(0.0), T - 1.0)), 0);
+        if (q.g < 0.5 || q.b < 1.5 || abs(q.r - v[k]) > ${BLANK_DEPTH_TOL.toFixed(4)}) return false;
+    }
+    return true;
+}`;
+
 /** The mark pass for `kind` 'fold' (depth jumps, the cortex) or 'region' (key changes, the subcortex).
  *  Writes RG = the boundary mark, BA = the silhouette mark (see MARK_CODE). A fold mark is strong
- *  when one of its jumps clears FOLD_JUMP; a region mark is always strong. */
+ *  when one of its jumps clears FOLD_JUMP; a region mark is always strong. A fold inside a blank
+ *  sheet patch gets no mark (FOLD_BLANK). */
 function marksFrag(kind) {
     const fold = kind === 'fold';
     return `
@@ -299,7 +326,7 @@ uniform sampler2D tDepth; uniform vec2 uPanelPx; uniform float uThreshold;
 varying vec2 vUv;
 ${AT}
 ${MARK_CODE}
-${fold ? FOLD_THIN : ''}
+${fold ? FOLD_THIN + FOLD_BLANK : ''}
 void main(){
     vec2 px = 1.0/uPanelPx;              // one panel pixel, across and up
     float v[25]; bool c[25];             // the 5×5 neighbourhood: ${fold ? 'depth' : 'region key'} and coverage
@@ -328,7 +355,7 @@ void main(){
                 b += halfway; nb += 1.0; big = max(big, e[4] - n);
             }
         }
-        if (nb > 0.0 && ${fold ? 'thinnest(b / nb, v, c, e, jump)' : 'true'})
+        if (nb > 0.0 && ${fold ? 'thinnest(b / nb, v, c, e, jump) && !onBlank(v, c, px)' : 'true'})
             o.rg = encBorder(b / nb, ${fold ? 'big > strong' : 'true'});
         if (ns > 0.0) o.ba = encMark(s / ns);
     }
@@ -484,10 +511,17 @@ void main(){
  *  paints is kept: no-data grey, the masked medial wall, and sub-threshold cortex once a
  *  surfaceBase colour is set. Without this the depth pass discarded the unpainted medial wall
  *  that the colour pass shows in grey, saw the inside of the lateral cortex behind it, and drew
- *  lateral folds straight through the medial wall. */
+ *  lateral folds straight through the medial wall.
+ *
+ *  A sheet pixel drawn as a flat grey that is not cortex (no data, the masked medial wall, or the
+ *  atlas's medial wall left in the base colour once an atlas is loaded) is BLANK: it writes B = 2
+ *  instead of 1, and the cortex fold marks skip it (FOLD_BLANK). With uBlankOnly set, the pass
+ *  only records blank pixels (for a clip target that holds no overlay depth otherwise): every other
+ *  sheet pixel still takes part in the depth test but writes no coverage, and voxels are skipped. */
 export function makeThresholdDepthMaterial(sharedUniforms) {
     const s = sharedUniforms;
     const uSheet = { value: 0 };
+    const uBlankOnly = { value: 0 };
     const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         uniforms: {
@@ -499,7 +533,8 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
             uDepthCut: s.uDepthCut,
             uBaseApply: s.uBaseApply,
             uMaskApply: s.uMaskApply,
-            uSheet,
+            uWallKnown: s.uWallKnown,
+            uSheet, uBlankOnly,
             // share the overlay's slice uniforms so the voxel edges follow the cut too
             uSliceType: s.uSliceType, uSliceMode: s.uSliceMode,
             uSliceNormal: s.uSliceNormal, uSliceOffset: s.uSliceOffset,
@@ -510,23 +545,27 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
             varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
             ${SLICE_VERT_PARS}
             void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; vNoData=aNoData; vMask=aMask; ${SLICE_VERT_ASSIGN} gl_Position=projectionMatrix*p; }`,
-        fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut, uBaseApply, uMaskApply, uSheet;
+        fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut, uBaseApply, uMaskApply, uWallKnown, uSheet, uBlankOnly;
             varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
             ${SLICE_FRAG_PARS}
             void main(){
                 if (gbSliceDiscard(vWorldPos)) discard;
                 bool sub = abs(vT) < uThreshold || (uPositiveOnly > 0.5 && vT < 0.0);
+                bool blank = false;
                 if (uSheet > 0.5) {
                     // Mirror makeSurfaceMaterial (FrontSide): what it paints is solid, what it discards is a hole.
                     if (!gl_FrontFacing) discard;
-                    bool painted = vNoData > 0.5 || (uMaskApply > 0.5 && vMask < 0.5) || uBaseApply > 0.5;
+                    bool masked = uMaskApply > 0.5 && vMask < 0.5;
+                    bool painted = vNoData > 0.5 || masked || uBaseApply > 0.5;
                     if (sub && !painted) discard;
+                    blank = masked || vNoData > 0.5 || (sub && uWallKnown > 0.5 && vMask < 0.5);
                 } else {
+                    if (uBlankOnly > 0.5) discard;
                     if (sub) discard;
                     if (vC < uClusterMin) discard;
                 }
                 float gateZf=clamp((vDepth-uDepthNearZ)/max(uDepthFarZ-uDepthNearZ,1e-3),0.0,1.0); float keepDepth=max(0.02,1.0-clamp(uDepthCut,0.0,1.0)); if(uDepthCut>0.0001 && gateZf>keepDepth) discard;
-                gl_FragColor=vec4(vDepth/500.,1.,uSheet,1.);
+                gl_FragColor=vec4(vDepth/500.,(uBlankOnly > 0.5 && !blank) ? 0. : 1.,blank ? 2. : uSheet,1.);
             }`,
     });
     // This one material draws every mesh on the overlay's layer (it is the scene override), so
@@ -537,6 +576,8 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
         const sheet = geometry.attributes.aNoData ? 1 : 0;
         if (uSheet.value !== sheet) { uSheet.value = sheet; mat.uniformsNeedUpdate = true; }
     };
+    /** Record only the blank sheet pixels (see above) while `on`. */
+    mat.setBlankOnly = (on) => { uBlankOnly.value = on ? 1 : 0; };
     return mat;
 }
 
@@ -590,6 +631,9 @@ export class OutlinePass {
                 // engine: the cortex outline clips against the voxel depth).
                 uClipDepth: { value: null },
                 uClipApply: { value: 0.0 },
+                // 1 while uClipDepth holds the overlay sheets: folds inside a blank patch of one
+                // (no data, the medial wall) get no mark (FOLD_BLANK). Set per panel by the engine.
+                uBlankApply: { value: 0.0 },
                 // Stroke strength where a voxel is in front of this line. 0 = occluded (default,
                 // so the voxel-edge passes keep their old behaviour); the cortex outline sets it.
                 uOverVoxelAlpha: { value: 0.0 },
@@ -613,7 +657,8 @@ export class OutlinePass {
             this.marksMaterial = new THREE.ShaderMaterial({
                 vertexShader: screenQuadVert, fragmentShader: marksFrag(this.marks),
                 depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-                uniforms: { tDepth: u.tDepth, uPanelPx: u.uPanelPx, uThreshold: u.uThreshold },
+                uniforms: { tDepth: u.tDepth, uPanelPx: u.uPanelPx, uThreshold: u.uThreshold,
+                            uClipDepth: u.uClipDepth, uBlankApply: u.uBlankApply },
             });
             this.marksScene = new THREE.Scene();
             this.marksScene.add(new THREE.Mesh(this.quad.geometry, this.marksMaterial));

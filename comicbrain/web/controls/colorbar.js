@@ -4,7 +4,7 @@
  * as the voxel shader:  value → t (gamma, seq/div, +guard) → LUT (sRGB)
  *   → sRGB→linear albedo → ×emissive + glint → linear→sRGB.
  */
-import { resolveColormap, sampleLUT, categoricalColor, srgbToLinear, linearToSrgb, valueToT, clamp01, deriveMaxAbs, colorbarScale } from '../core/colormap.js?v=atlas-categorical-v1';
+import { resolveColormap, sampleLUT, categoricalColor, srgbToLinear, linearToSrgb, valueToT, clamp01, deriveMaxAbs, colorbarScale } from '../core/colormap.js?v=clim-v1';
 import { overlayStyle } from '../core/config-schema.js?v=sheet-v1';
 
 // View-space half-vector z for a front-facing swatch (matches the shader glint).
@@ -84,7 +84,8 @@ export function colorbarSVGs(config, metas = [], colormaps) {
         const barH = Math.max(1, Math.round(config.render?.colorbarHeight ?? 14));
         const fontSize = config.render?.colorbarFontSize ?? 11;
         const font = xml(config.render?.colorbarFont || 'serif');
-        const pad = 4, nameH = 15, tickH = fontSize + 5, unitsH = model.units ? fontSize + 5 : 0;
+        // The name is a point smaller than the ticks, and sized with them (10 and 15 at the default 11).
+        const pad = 4, nameSize = fontSize - 1, nameH = fontSize + 4, tickH = fontSize + 5, unitsH = model.units ? fontSize + 5 : 0;
         const height = nameH + barH + tickH + unitsH + 4;
         const span = model.max - model.min || 1;
         const stops = [];
@@ -121,7 +122,7 @@ export function colorbarSVGs(config, metas = [], colormaps) {
         const units = model.units ? `<text x="${pad + width / 2}" y="${nameH + barH + tickH + fontSize}" font-size="${fontSize}" font-family="${font}" text-anchor="middle" fill="#555">${xml(model.units)}</text>` : '';
         return `<svg xmlns="http://www.w3.org/2000/svg" width="${width + pad * 2}" height="${height}" viewBox="0 0 ${width + pad * 2} ${height}">`
             + `<defs><linearGradient id="cb${i}" color-interpolation="sRGB">${stops.join('')}</linearGradient></defs>`
-            + `<text x="${pad}" y="11" font-size="10" font-family="sans-serif" fill="#555">${xml(model.name)}</text>`
+            + `<text x="${pad}" y="${nameH - 4}" font-size="${nameSize}" font-family="sans-serif" fill="#555">${xml(model.name)}</text>`
             + `<rect x="${pad}" y="${nameH}" width="${width}" height="${barH}" fill="url(#cb${i})" stroke="#d0d0d0"/>${ticks}${units}</svg>`;
     });
 }
@@ -148,6 +149,8 @@ export function createColorbar(container, { engine, config, colormaps, onHide })
         if (showNames) {
             const nm = document.createElement('div');
             nm.className = 'cbar-name'; nm.style.width = cbW + 'px';
+            // Sized with the tick labels: a fixed 9 px name was half their size in a CLI render.
+            if (config.render?.colorbarFontSize != null) nm.style.fontSize = config.render.colorbarFontSize + 'px';
             nm.textContent = ov.name || ('overlay ' + (i + 1));
             row.appendChild(nm);
         }
@@ -163,6 +166,7 @@ export function createColorbar(container, { engine, config, colormaps, onHide })
         const units = document.createElement('div');
         units.className = 'cbar-units'; units.style.width = cbW + 'px';
         if (config.render?.colorbarFont) units.style.fontFamily = config.render.colorbarFont;
+        if (config.render?.colorbarFontSize != null) units.style.fontSize = config.render.colorbarFontSize + 'px';
         row.append(canvas, labels, units);
         wrap.append(row);
         return { i, ov, canvas, labels, units, ctx: canvas.getContext('2d') };

@@ -100,11 +100,17 @@ export function sampleLUT(cmap, t) {
  */
 export function valueToT(value, maxAbs, mode, gamma = 0.5, divergingMapOnPositive = false, divergingMapOnNegative = false, climRange = null) {
     if (climRange) {
-        // Explicit [vmin, vmax]: linear map across the WHOLE LUT (vmin → bottom, vmax → top), with
-        // gamma — the standard asymmetric colour-limit control. Bypasses the symmetric/diverging
-        // logic (the user set the bounds explicitly). Default (climRange null) is unchanged.
+        // Explicit [vmin, vmax]: a linear map across the WHOLE LUT (vmin → bottom, vmax → top), bent
+        // by gamma the way gamma bends the automatic scale. A sequential scale bends from vmin up; a
+        // diverging one bends from the middle of the range out to both ends, so a range symmetric
+        // about zero keeps zero on the LUT's centre colour whatever the gamma.
         const lo = climRange[0], hi = climRange[1];
-        return clamp01(Math.pow(clamp01((value - lo) / ((hi - lo) || 1)), gamma));
+        const u = clamp01((value - lo) / ((hi - lo) || 1));
+        if (mode === 'diverging') {
+            const c = 2 * u - 1;
+            return (Math.sign(c) * Math.pow(Math.abs(c), gamma) + 1) / 2;
+        }
+        return Math.pow(u, gamma);
     }
     if (mode === 'diverging') {
         const sn = clamp01(Math.abs(value) / maxAbs) * Math.sign(value);

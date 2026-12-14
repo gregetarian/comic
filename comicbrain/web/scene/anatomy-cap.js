@@ -124,8 +124,11 @@ in vec3 vWorld, vViewNormal;
 out vec4 fragColor;
 
 float mapT(float v) {
-    if (uUseClim > 0.5)
-        return pow(clamp((v-uClimLo)/max(uClimHi-uClimLo,1e-10),0.0,1.0),uGamma);
+    if (uUseClim > 0.5) {   // explicit limits: as valueToT in core/colormap.js
+        float u = clamp((v-uClimLo)/max(uClimHi-uClimLo,1e-10),0.0,1.0);
+        if (uMode > 0.5) { float c = 2.0*u-1.0; return 0.5+0.5*sign(c)*pow(abs(c),uGamma); }
+        return pow(u,uGamma);
+    }
     if (uMode > 0.5) {
         float a = sign(v)*pow(clamp(abs(v)/max(uMaxAbs,1e-10),0.0,1.0),uGamma);
         return 0.5+0.5*a;
