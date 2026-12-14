@@ -18,13 +18,14 @@ import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
 import { subcortexColors } from '../core/subcortex-colors.js?v=sheet-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=depth-auto-v3';
-import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=fslr-v2';
-import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=fslr-v2';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=sheet-v1';
+import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=region-v1';
+import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=region-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=region-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
 const _lightScratch = new THREE.Vector3(); // world light direction → current panel view space
+const _rectScratch = new THREE.Vector3(); // anatomy bounding-box corner → panel NDC
 
 /** Blob translucency. Below 1 the voxels stop writing depth — otherwise a nearer blob still hides
  *  a farther one and the alpha only tints the background, which is not what "see through it" means.
@@ -161,13 +162,16 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // --- place meshes, assign materials + layers + shadows ---
     // Layer + renderOrder come from the shared scheme (core/mesh-meta): cortex→0,
     // overlay i→1+i, subcortex shell→N+1; only the THREE material/shadow wiring stays here.
+    let regionCount = 0;   // each subcortical structure's own key for the region outline
     for (const tm of sceneModel.meshes) {
         const m = tm.mesh;
         const { layer, renderOrder } = meshLayer(tm.meta, N);
         m.renderOrder = renderOrder;
         m.layers.set(layer);
         if (tm.meta.role === 'cortex') { m.material = glassMat; }
-        else if (tm.meta.role === 'anatomy') { m.material = anatomyMat; m.receiveShadow = SH.enabled; }
+        else if (tm.meta.role === 'anatomy') {
+            m.material = anatomyMat; m.receiveShadow = SH.enabled; m.userData.regionId = ++regionCount;
+        }
         else {
             const oi = tm.meta.overlay ?? 0;
             const surf = tm.meta.variant === 'surface';
@@ -343,30 +347,6 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         if (anatomyCap) anatomyCap.setOverlayStyles(resolvedCutOverlaySpecs());
     }
 
-    /** Vertex normals averaged over mesh neighbours (20 passes). The marching-cubes normals of the
-     *  subcortical meshes swing between neighbouring vertices, which speckles a normal-based rim;
-     *  the averaged field only drives the contour band of makeValueAnatomyMaterial. */
-    function smoothedNormals(g) {
-        if (!g.attributes.normal) g.computeVertexNormals();
-        const idx = g.index.array, n = g.attributes.position.count;
-        let cur = new Float32Array(g.attributes.normal.array), next = new Float32Array(n * 3);
-        for (let pass = 0; pass < 20; pass++) {
-            next.set(cur);
-            for (let t = 0; t < idx.length; t += 3) {
-                for (let e = 0; e < 3; e++) {
-                    const a = idx[t + e], b = idx[t + (e + 1) % 3];
-                    for (let c = 0; c < 3; c++) { next[3 * a + c] += cur[3 * b + c]; next[3 * b + c] += cur[3 * a + c]; }
-                }
-            }
-            for (let v = 0; v < n; v++) {
-                const x = next[3 * v], y = next[3 * v + 1], z = next[3 * v + 2], l = Math.hypot(x, y, z) || 1;
-                next[3 * v] = x / l; next[3 * v + 1] = y / l; next[3 * v + 2] = z / l;
-            }
-            [cur, next] = [next, cur];
-        }
-        return cur;
-    }
-
     /** Write each valued structure's colour (core/subcortex-colors: the overlay's own colormap,
      *  limits and threshold) into its aFlatColor attribute. Also run from applyStyle, so a live
      *  threshold change shows or hides a structure just as it does a parcel. */
@@ -378,10 +358,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             if (!c) continue;
             const g = tm.mesh.geometry, n = g.attributes.position.count;
             let a = g.attributes.aFlatColor;
-            if (!a) {
-                a = new THREE.BufferAttribute(new Float32Array(n * 3), 3); g.setAttribute('aFlatColor', a);
-                g.setAttribute('aRimNormal', new THREE.BufferAttribute(smoothedNormals(g), 3));
-            }
+            if (!a) { a = new THREE.BufferAttribute(new Float32Array(n * 3), 3); g.setAttribute('aFlatColor', a); }
             for (let k = 0; k < n; k++) a.array.set(c, 3 * k);
             a.needsUpdate = true;
             meshes.add(tm.mesh);
@@ -517,8 +494,12 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // It is given an EXPLICIT depth material (rather than the constructor's private one) so
     // applyPanelSlice can reach it: without that the subcortex outline was computed from uncut
     // geometry and kept stroking structures the Free Canvas cut had already removed.
-    const anatomyDepthMat = makePlainDepthMaterial(THREE.DoubleSide);
+    // It strokes REGIONS (each structure's contour and the borders between structures), not depth
+    // steps: the subcortical meshes come from 1 mm voxels, and their small bumps and creases drew as
+    // short feathered dashes. See regionOutlineFrag in passes.js.
+    const anatomyDepthMat = makeRegionDepthMaterial(THREE.DoubleSide);
     const anatomyOutline = new OutlinePass(renderer, scene, maxCellW, maxCellH, {
+        regions: true,
         layer: ANATOMY_LAYER, color: config.style.outline.anatomyColor ?? config.style.outline.color,
         width: config.style.outline.width, threshold: config.style.outline.threshold,
         depthMaterial: anatomyDepthMat,
@@ -749,6 +730,35 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             anatomyCap.setOverlayStyles(resolvedCutOverlaySpecs());
             scene.add(anatomyCap.root);
         }
+    }
+
+    /** The part of panel `rect` (CSS px, GL bottom-left origin) where the subcortex outline can
+     *  draw: the projected bounding boxes of the visible subcortical meshes, padded by the stroke's
+     *  reach. `reach` is in depth-target texels. The target covers the whole canvas (at the pixel
+     *  ratio) with the panel stretched over it, so a texel spans at most rect.w / width CSS px
+     *  across and rect.h / height up; padding by that much is safe. Null when nothing is visible. */
+    function anatomyScissor(camera, rect, reach) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const m of anatomyMeshes) {
+            if (!m.visible) continue;
+            const g = m.geometry;
+            if (!g.boundingBox) g.computeBoundingBox();
+            const b = g.boundingBox;
+            for (let c = 0; c < 8; c++) {
+                _rectScratch.set(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z)
+                    .applyMatrix4(m.matrixWorld).project(camera);
+                x0 = Math.min(x0, _rectScratch.x); x1 = Math.max(x1, _rectScratch.x);
+                y0 = Math.min(y0, _rectScratch.y); y1 = Math.max(y1, _rectScratch.y);
+            }
+        }
+        if (!(x1 >= x0 && y1 >= y0)) return null;
+        const padX = (reach + 2) * rect.w / width, padY = (reach + 2) * rect.h / height;
+        const left = Math.max(rect.x, Math.floor(rect.x + (x0 + 1) / 2 * rect.w - padX));
+        const right = Math.min(rect.x + rect.w, Math.ceil(rect.x + (x1 + 1) / 2 * rect.w + padX));
+        const bottom = Math.max(rect.y, Math.floor(rect.y + (y0 + 1) / 2 * rect.h - padY));
+        const top = Math.min(rect.y + rect.h, Math.ceil(rect.y + (y1 + 1) / 2 * rect.h + padY));
+        if (right <= left || top <= bottom) return null;
+        return { x: left, y: bottom, w: right - left, h: top - bottom };
     }
 
     function renderFrame() {
@@ -987,7 +997,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                     au.uClipApply.value = 1.0;
                     au.uOverVoxelAlpha.value = 0.0;
                     au.uBgMode.value = op.foldBgMode;
-                    anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                    const sc = anatomyScissor(camera, rect, au.uLineWidth.value);
+                    if (sc) anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h, sc);
                 }
             }
 
@@ -1013,7 +1024,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                     au.uClipApply.value = 1.0;
                     au.uOverVoxelAlpha.value = 0.0;
                     au.uBgMode.value = 2.0;
-                    anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                    const sc = anatomyScissor(camera, rect, au.uLineWidth.value);
+                    if (sc) anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h, sc);
                 }
             }
         }

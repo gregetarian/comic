@@ -40,6 +40,7 @@ jobs:
       # render_to_png / render_batch / render_orbit / render_sweep / gb.render / gb.Scene / the
       # CLI `render` subcommand), plus test_custom_template.py (imports trimesh, a [bake]-only dep
       # not installed here). What remains is pure-Python: parity, spec, arrays, invariant guards.
+      # test_subcortex_meshes.py skips itself here (no trimesh); the render job below runs it.
       - name: Test (pure; no headless browser)
         run: >
           pytest -q
@@ -114,4 +115,5 @@ jobs:
           tests/test_view_transform.py
           tests/test_volume_only.py
           tests/test_subcortex_render.py
+          tests/test_subcortex_meshes.py
           tests/test_assistant_panel.py

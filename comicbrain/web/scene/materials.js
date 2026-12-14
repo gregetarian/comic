@@ -183,41 +183,33 @@ export function makeOpaqueAnatomyMaterial(anatomy = {}) {
 }
 
 // ---- Anatomy coloured by value (parcel-table subcortex) -------------------
-// Flat, unlit and opaque, like a painted parcel on the cortex (emissive 1, lights 0): where a
-// structure faces the camera the screen colour is exactly the colormap colour. The depth-edge
-// outline pass misses boundaries between touching structures, so each structure darkens to a
-// contour only where its (neighbour-averaged) surface normal turns edge-on (|n·view| below
-// uRimEdge); that band marks where
-// one structure passes behind another, even when their values (colours) are alike.
+// Flat, unlit and opaque, like a painted parcel on the cortex (emissive 1, lights 0): the screen
+// colour is exactly the colormap colour. Each structure's contour, and the border where it meets or
+// passes in front of another, comes from the subcortex's region outline (passes.js). It used to come
+// from a dark rim where the surface turned edge-on, which on these voxel-built meshes ran as an
+// uneven, smudged band beside the outline.
 // The per-structure colour is a vertex attribute so ONE material (and one slice write) serves all.
 export function makeValueAnatomyMaterial() {
     return new THREE.ShaderMaterial({
         vertexShader: `
 attribute vec3 aFlatColor;
-attribute vec3 aRimNormal;
 varying vec3 vFlatColor;
-varying vec3 vNormal;
 ${SLICE_VERT_PARS}
 void main() {
     vFlatColor = aFlatColor;
-    vNormal = normalize(normalMatrix * aRimNormal);
     ${SLICE_VERT_ASSIGN}
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
         fragmentShader: `
-uniform float uRimEdge;
 varying vec3 vFlatColor;
-varying vec3 vNormal;
 ${SLICE_FRAG_PARS}
 void main() {
     if (gbSliceDiscard(vWorldPos)) discard;
-    float facing = abs(normalize(vNormal).z);              // orthographic panels: view axis = z
-    float rim = 1.0 - smoothstep(uRimEdge, uRimEdge + 0.08, facing);
-    gl_FragColor = vec4(vFlatColor * (1.0 - rim), 1.0);
+    gl_FragColor = vec4(vFlatColor, 1.0);
     #include <colorspace_fragment>
 }`,
         side: THREE.DoubleSide,
-        uniforms: { uRimEdge: { value: 0.22 }, ...sliceUniforms() },
+        uniforms: { ...sliceUniforms() },
     });
 }
 

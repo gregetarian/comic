@@ -3,7 +3,7 @@
 import numpy as np
 import nibabel as nib
 import trimesh
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import binary_closing, binary_fill_holes, distance_transform_edt, gaussian_filter
 from skimage.measure import marching_cubes
 from pathlib import Path
 
@@ -72,8 +72,30 @@ def drop_islands(mesh, min_fraction=0.01):
     return out
 
 
-def extract_structure(aseg_data, affine, label_id, sigma=0.5):
-    """Extract a single subcortical structure as a smoothed isosurface mesh.
+# Labels merged into a structure before meshing. FreeSurfer labels the cerebellar cortex (8, 47)
+# apart from the cerebellar white matter (7, 46). The cortex label alone is a hollow shell, cracked
+# wherever the white matter reaches a fissure, and its outline drew as feathered strokes.
+MERGE_LABELS = {8: (7,), 47: (46,)}
+
+# Morphological closing radius (voxels) per label. It seals the narrow fissures of the cerebellum,
+# whose 1 mm cracks otherwise outline as scattered short strokes; no other structure needs it.
+CLOSE_RADIUS = {8: 3, 47: 3}
+
+
+def _ball(radius):
+    r = int(radius)
+    z, y, x = np.mgrid[-r:r + 1, -r:r + 1, -r:r + 1]
+    return x * x + y * y + z * z <= r * r
+
+
+def extract_structure(aseg_data, affine, label_id, sigma=1.0, taubin_iterations=10):
+    """Extract a single subcortical structure as a smooth, closed surface mesh.
+
+    The voxel mask is turned into a signed distance field (distance to the boundary in voxels,
+    negative inside), blurred, and contoured at zero. Blurring a distance field rounds off the
+    1 mm stair-steps of the labels without shrinking the structure the way blurring the 0/1 mask
+    does. Taubin smoothing then removes the faint terracing marching cubes leaves behind. On the
+    old mesh (a blurred mask, sigma 0.5) every stair-step outlined as a jagged edge.
 
     Parameters
     ----------
@@ -82,30 +104,48 @@ def extract_structure(aseg_data, affine, label_id, sigma=0.5):
     affine : ndarray, shape (4, 4)
         Voxel-to-world affine.
     label_id : int
-        FreeSurfer aseg label ID.
+        FreeSurfer aseg label ID. Labels in MERGE_LABELS[label_id] are meshed with it.
     sigma : float
-        Gaussian smoothing sigma (voxels) applied before marching cubes.
+        Gaussian sigma (voxels) applied to the signed distance field before marching cubes.
+    taubin_iterations : int
+        Rounds of volume-preserving (Taubin) smoothing applied to the mesh.
 
     Returns
     -------
     mesh : trimesh.Trimesh or None
         Mesh in world coordinates, or None if label not found.
     """
-    mask = (aseg_data == label_id).astype(np.float32)
+    mask = np.isin(aseg_data, (label_id, *MERGE_LABELS.get(label_id, ())))
     if mask.sum() < 10:
         return None
 
-    # Smooth the binary mask for nicer isosurfaces
-    smoothed = gaussian_filter(mask, sigma=sigma)
+    # Work on the structure's bounding box, padded with empty voxels so the closing and the blur
+    # never meet the array edge (and the distance transforms stay cheap).
+    close_r = CLOSE_RADIUS.get(label_id, 0)
+    pad = close_r + int(np.ceil(4 * sigma)) + 2
+    idx = np.argwhere(mask)
+    lo, hi = idx.min(axis=0), idx.max(axis=0) + 1
+    sub = np.pad(mask[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], pad)
+    if close_r:
+        sub = binary_closing(sub, structure=_ball(close_r))
+    sub = binary_fill_holes(sub)   # a solid body: no inner surfaces around enclosed voxels
 
-    verts, faces, _, _ = marching_cubes(smoothed, level=0.5)
+    # Signed distance in voxels: positive inside here, so marching_cubes' default ("the object is
+    # the higher side") keeps the face winding of the original meshes.
+    inside = distance_transform_edt(sub) - distance_transform_edt(~sub)
+    field = gaussian_filter(inside.astype(np.float32), sigma=sigma)
+    verts, faces, _, _ = marching_cubes(field, level=0.0)
+    verts += lo - pad
 
     # Transform vertices from voxel to world coordinates
     n = verts.shape[0]
     homogeneous = np.hstack([verts, np.ones((n, 1))])
     world_verts = (affine @ homogeneous.T).T[:, :3]
 
-    return drop_islands(trimesh.Trimesh(vertices=world_verts, faces=faces, process=False))
+    mesh = drop_islands(trimesh.Trimesh(vertices=world_verts, faces=faces, process=False))
+    if taubin_iterations:
+        trimesh.smoothing.filter_taubin(mesh, lamb=0.5, nu=0.53, iterations=taubin_iterations)
+    return mesh
 
 
 def extract_all_subcortical(template='fsaverage'):

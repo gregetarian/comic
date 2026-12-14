@@ -120,3 +120,28 @@ def test_cli_renders_the_1014_example_with_subcortex_in_its_scale_colour(tmp_pat
     # panel holds a patch of exactly the thalamus colour.
     cell = im[250:, 450:]
     assert (np.abs(cell - srgb).max(axis=2) <= 1).sum() > 200
+
+
+@pytest.mark.slow
+def test_cerebellum_outline_is_one_closed_stroke(tmp_path):
+    """The left cerebellum alone (opaque, white on white), from the side and from the midline. Its
+    outline must be one closed stroke: one dark component around one white interior. The hollow,
+    stair-stepped mesh and the depth-step outline gave short feathered dashes inside it."""
+    from PIL import Image
+    from scipy import ndimage
+    import comicbrain
+    content = {"roles": ["anatomy"], "hemisphere": "lh", "anatomyHemisphere": "lh",
+               "anatomyCategories": ["cereb_l"], "anatomyStyle": "opaque"}
+    spec = {"version": "2.0",
+            "layout": {"mode": "grid", "grid": {"rows": 1, "cols": 2, "rowWeights": [1], "colWeights": [1, 1]},
+                       "panels": [{"id": p, "cell": {"row": 0, "col": i}, "camera": {"plane": p},
+                                   "content": content} for i, p in enumerate(["left_lateral", "left_medial"])]},
+            "style": {"outline": {"width": 6}},
+            "render": {"width": 900, "height": 450, "pixelRatio": 1, "background": "#ffffff", "colorbar": False}}
+    out = tmp_path / "cerebellum.png"
+    comicbrain.render_spec(spec, str(ROOT / "test_sphere.nii.gz")).save(out)
+    im = np.asarray(Image.open(out).convert("L"))
+    for name, panel in (("lateral", im[:, :450]), ("medial", im[:, 450:])):
+        dark = panel < 128
+        assert ndimage.label(dark)[1] == 1, f"{name}: stray strokes beside the outline"
+        assert ndimage.label(~dark)[1] == 2, f"{name}: the outline is not one closed loop"

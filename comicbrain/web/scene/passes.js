@@ -17,7 +17,7 @@
  * makes the clip test read the empty background as a surface sitting in front.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=fslr-v2';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=region-v1';
 
 /** Clear colour for every depth target: red = (R 1, G 0) = "far, no coverage".
  *  A colour primary is a fixed point of the sRGB transfer function, so it survives
@@ -44,6 +44,28 @@ export function makePlainDepthMaterial(side = THREE.DoubleSide) {
         vertexShader: depthVert, fragmentShader: depthFrag, side,
         uniforms: sliceUniforms(),
     });
+}
+
+/** Depth material for the subcortex outline. Besides depth and coverage it writes a REGION KEY in
+ *  alpha: the drawn mesh's `userData.regionId` (1, 2, ...), plus 0.5 on a back face (the inside of
+ *  a structure seen through a cut). The region outline strokes wherever that key changes: each
+ *  structure's contour and the border between two structures, never the small depth steps inside
+ *  one structure. One material draws every mesh on the layer, so the id is set per draw. */
+export function makeRegionDepthMaterial(side = THREE.DoubleSide) {
+    const uRegion = { value: 1 };
+    const mat = new THREE.ShaderMaterial({
+        vertexShader: depthVert,
+        fragmentShader: `uniform float uRegion; varying float vDepth;
+${SLICE_FRAG_PARS}
+void main(){ if (gbSliceDiscard(vWorldPos)) discard; gl_FragColor = vec4(vDepth/500., 1., 0., uRegion + (gl_FrontFacing ? 0.0 : 0.5)); }`,
+        side,
+        uniforms: { uRegion, ...sliceUniforms() },
+    });
+    mat.onBeforeRender = (_r, _scene, _cam, _geometry, object) => {
+        const id = object.userData.regionId ?? 1;
+        if (uRegion.value !== id) { uRegion.value = id; mat.uniformsNeedUpdate = true; }
+    };
+    return mat;
 }
 
 /** Negative depth marks geometry that must always occlude a nearer line. */
@@ -125,6 +147,94 @@ void main(){
         col = mix(uColor, uVeilColor, vl*uVeilStrength);
     }
     gl_FragColor = vec4(col, s*uOpacity);
+}`;
+
+// Longest march (device px) of the region outline: half the widest stroke it can draw.
+const MAX_REGION_STEPS = 64;
+
+/** Region outline, for the subcortex (renders from makeRegionDepthMaterial's target).
+ *
+ *  A stroke of half-width uLineWidth is centred on every boundary where the region key changes:
+ *  background to structure (the contour) or one structure to another. Each pixel marches outwards
+ *  in 8 directions, one depth-target texel at a time (the same unit as the depth-edge outline's
+ *  width, so both kinds of line match in a panel), and takes the distance to the first different
+ *  key; the stroke covers pixels nearer than the half-width. Its edge is anti-aliased from a
+ *  quarter-texel estimate of where each ray crosses the boundary. Two things set it apart from the
+ *  depth-edge outline above. It never strokes a depth step inside one structure, so the bumps and
+ *  creases of a mesh built from 1 mm voxels cannot leave short dashes. And a feature thinner than
+ *  the stroke is stroked whole, where four taps a fixed distance apart drew a double line either
+ *  side of it. The full-length march also keeps the stroke the same width at every angle (four
+ *  axis taps make diagonals about 30% thinner).
+ *
+ *  uBgMode keeps its meaning: 0 = contours and borders, 1 = borders only (no stroke within reach
+ *  of the background), 2 = contours only. */
+const regionOutlineFrag = `
+uniform sampler2D tDepth; uniform vec2 uResolution; uniform float uLineWidth, uOpacity; uniform vec3 uColor;
+uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uClipOverlapMode, uBgMode;
+varying vec2 vUv;
+float regionKey(vec2 uv) { vec4 t = texture2D(tDepth, uv); return t.g > 0.5 ? t.a : 0.0; }   // 0 = empty
+// Where between lo (same key as kC) and hi (a different key) the ray crosses the boundary: two
+// halvings place it to a quarter texel, which gives the stroke's edge its anti-aliasing.
+float crossing(vec2 dir, float lo, float hi, float kC, bool cov) {
+    for (int j = 0; j < 2; j++) {
+        float mid = 0.5 * (lo + hi);
+        float kM = regionKey(vUv + dir * mid);
+        bool differs = cov ? ((kM == 0.0) != (kC == 0.0)) : (kM != kC);
+        if (differs) hi = mid; else lo = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+void main(){
+    vec2 texel = 1.0/uResolution;
+    vec4 C = texture2D(tDepth, vUv);
+    float kC = C.g > 0.5 ? C.a : 0.0;
+    float h = uLineWidth;
+    float dKey = 1e4, dCov = 1e4;        // distance to the nearest key change / coverage change
+    float near = C.g > 0.5 ? C.r : 1.0;  // nearest structure depth within reach (for the clip test)
+    // March each direction to its first key change and its first coverage change (whole texels),
+    // keeping the nearest of each; only those two crossings are then placed to a quarter texel.
+    float rKey = 1e4, rCov = 1e4;
+    vec2 dirKey = vec2(0.0), dirCov = vec2(0.0);
+    for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.78539816;
+        vec2 dir = vec2(cos(a), sin(a)) * texel;
+        bool keyFound = false;
+        for (int k = 1; k <= ${MAX_REGION_STEPS}; k++) {
+            float r = float(k);
+            if (r > h + 1.0) break;
+            vec4 S = texture2D(tDepth, vUv + dir * r);
+            float kS = S.g > 0.5 ? S.a : 0.0;
+            if (S.g > 0.5) near = min(near, S.r);
+            if (!keyFound && kS != kC) {
+                keyFound = true;
+                if (r < rKey) { rKey = r; dirKey = dir; }
+            }
+            if ((kS == 0.0) != (kC == 0.0)) {
+                if (r < rCov) { rCov = r; dirCov = dir; }
+                break;
+            }
+        }
+    }
+    // A crossing in (r-1, r) only needs placing when it can land on the stroke's edge.
+    if (rKey < 1e3) dKey = rKey > h - 0.5 ? crossing(dirKey, rKey - 1.0, rKey, kC, false) : rKey - 0.5;
+    if (rCov < 1e3) dCov = rCov > h - 0.5 ? crossing(dirCov, rCov - 1.0, rCov, kC, true) : rCov - 0.5;
+    float s = clamp(h + 0.5 - (uBgMode > 1.5 ? dCov : dKey), 0.0, 1.0);
+    if (uBgMode > 0.5 && uBgMode < 1.5 && (kC == 0.0 || dCov <= h)) s = 0.0;
+    if (uClipApply > 0.5 && s > 0.0) {
+        vec4 clipSample = texture2D(uClipDepth, vUv);
+        float rawClip = clipSample.r;
+        float vd = abs(rawClip);
+        if (clipSample.g > 0.5 && vd < 0.999) {
+            if (rawClip < 0.0) {
+                if (vd < near - 0.0008) s = 0.0;
+            } else if (uClipOverlapMode > 0.5 && clipSample.b < 0.5) {
+                s *= uOverVoxelAlpha;
+            } else if (vd < near - 0.0008) {
+                s *= uOverVoxelAlpha;
+            }
+        }
+    }
+    gl_FragColor = vec4(uColor, s*uOpacity);
 }`;
 
 /** Threshold-aware depth material — discards voxels below the live threshold so
@@ -210,7 +320,8 @@ export class OutlinePass {
         });
         const col = new THREE.Color(opts.color ?? 0x000000);
         this.outlineMaterial = new THREE.ShaderMaterial({
-            vertexShader: screenQuadVert, fragmentShader: outlineFrag,
+            // opts.regions: stroke region-key changes (subcortex; needs makeRegionDepthMaterial)
+            vertexShader: screenQuadVert, fragmentShader: opts.regions ? regionOutlineFrag : outlineFrag,
             transparent: true, depthTest: false, depthWrite: false,
             uniforms: {
                 tDepth: { value: this.depthTarget.texture },
@@ -272,12 +383,15 @@ export class OutlinePass {
         r.setRenderTarget(null);
     }
 
-    /** Render outline for one viewport (vp in CSS px, GL bottom-left origin). */
-    update(camera, x, y, w, h) {
+    /** Render outline for one viewport (vp in CSS px, GL bottom-left origin). `scissor` ({x,y,w,h},
+     *  same units, inside the viewport) optionally limits the strokes to where they can occur, which
+     *  saves the region pass its per-pixel march over empty parts of the panel. */
+    update(camera, x, y, w, h, scissor = null) {
         const r = this.renderer;
         this.renderDepth(camera);
         r.setViewport(x, y, w, h);
-        r.setScissor(x, y, w, h);
+        if (scissor) r.setScissor(scissor.x, scissor.y, scissor.w, scissor.h);
+        else r.setScissor(x, y, w, h);
         r.setScissorTest(true);
         r.render(this.quadScene, this.quadCamera);
     }
