@@ -7,6 +7,7 @@ customisable layout: any grid of anatomical views, plus all style parameters.
 """
 
 import json
+import os
 import copy
 import shutil
 import tempfile
@@ -196,7 +197,9 @@ def _wants_surface(style, layout=None):
 def _surface_map_name(sm):
     """Default display name for a surface overlay: strip a lh./rh. prefix + surface suffix."""
     import re
-    src = sm.get("cifti") or sm.get("lh") or sm.get("rh") or "surface"
+    # In-memory per-vertex arrays have no file name to borrow.
+    src = next((s for s in (sm.get("cifti"), sm.get("lh"), sm.get("rh"))
+                if isinstance(s, (str, os.PathLike))), "surface")
     base = Path(str(src)).name
     base = re.sub(r"\.(dscalar\.nii|gii|mgh|mgz|surfdat)$", "", base, flags=re.I)
     base = re.sub(r"\.(func|shape)$", "", base, flags=re.I)

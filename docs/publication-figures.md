@@ -175,7 +175,7 @@ For signed values, use a diverging colourmap and explicit symmetric limits, for 
 
 Choose the atlas by both parcel count and network scheme. A 100-value vector cannot distinguish `schaefer100_7` from `schaefer100_17`. The browser can accept a single column and asks for the atlas when necessary; use a named, two-column table with the CLI.
 
-For the supplied `fig2_eigenfield_03.csv`, use **Schaefer 100, 17 networks** and preserve its original row order. The following conversion adds Comicbrain's exact atlas names without changing the values. It assumes that the source rows follow the atlas order: left-hemisphere parcels followed by right-hemisphere parcels.
+For `fig2_eigenfield_03.csv`, the field of the manuscript's Figure 3 (bundled in `examples/paper/`), use **Schaefer 100, 17 networks** and preserve its original row order. The following conversion adds Comicbrain's exact atlas names without changing the values. It assumes that the source rows follow the atlas order: left-hemisphere parcels followed by right-hemisphere parcels.
 
 ```python
 import csv
@@ -183,7 +183,7 @@ import json
 from pathlib import Path
 import numpy as np
 
-values = np.loadtxt("fig2_eigenfield_03.csv", delimiter=",")
+values = np.loadtxt("examples/paper/fig2_eigenfield_03.csv", delimiter=",")
 atlas = json.loads(Path(
     "comicbrain/web/data/parcels/schaefer100_17.json"
 ).read_text())
@@ -258,10 +258,10 @@ comicbrain render data/faces_positive.nii.gz \
 
 `recipes/composition.json` describes the five-view, four-overlay Free Canvas composition and binds its styles to the file order shown above. The script writes both recipes to `examples/paper/recipes/` from the panel lists at its top, so a changed layout is a changed list. Headless Chromium draws in software, so the composition takes about three minutes; the time allowed for each render attempt grows with its pixel count.
 
-Figure 3 needs the field `fig2_eigenfield_03.csv`, which is not bundled. Pass it with `--field`:
+Figure 3 shows the field in `examples/paper/fig2_eigenfield_03.csv`, a display example with no biological interpretation. The same command builds it; `--field OTHER.csv` replaces the field with another of 100 values in the same order:
 
 ```bash
-python examples/paper/make_figures.py --work paper_work --field fig2_eigenfield_03.csv
+python examples/paper/make_figures.py --work paper_work --only 3
 ```
 
 The script checks that the field holds 100 finite, non-zero values (a zero would take the medial wall's grey), writes the named table of the conversion above to `paper_work/data/eigenfield_schaefer100_17_named.csv`, and renders two recipes. `recipes/parcels_pial.json` places five views of the pial surface in the arrangement of Figure 2A, and `recipes/parcels_inflated.json` shows the two lateral views of the inflated surface. Both show the cortex alone, with parcel borders, the default cortical fold lines, a linear RdBu_r scale from −1 to 1 at gamma 1 and the medial wall in light grey. The pial views come from:

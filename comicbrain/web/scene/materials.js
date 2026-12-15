@@ -49,6 +49,73 @@ varying vec3 vWorldPos;`;
 export const SLICE_VERT_PARS = `varying vec3 vWorldPos;`;
 export const SLICE_VERT_ASSIGN = `vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;`;
 
+// ---- Crisp parcel edges -------------------------------------------------------------------
+// A map that is constant within every parcel of the loaded atlas (a parcel table) is drawn with
+// its colour switching on the same smoothed contours the border lines follow, instead of being
+// blended across each triangle from its three vertex colours (core/parcel-field.js,
+// ringCandidates). aSigned is the border geometry's four signed bit-plane fields, shared with the
+// sheet; aCrispInfo packs the provoking vertex's candidate regions (count, colour codes, wall
+// flags) and aCrisp0..2 hold their (rgb, value). The renderer adds these attributes only to
+// sheets it has set up, and sets uCrisp only then.
+export const CRISP_VERT_PARS = `
+attribute vec4 aSigned;
+attribute float aCrispInfo;
+attribute vec4 aCrisp0;
+attribute vec4 aCrisp1;
+attribute vec4 aCrisp2;
+varying vec4 vSigned;
+flat varying float vCrispInfo;
+flat varying vec4 vCrisp0;
+flat varying vec4 vCrisp1;
+flat varying vec4 vCrisp2;`;
+export const CRISP_VERT_ASSIGN =
+    `vSigned = aSigned; vCrispInfo = aCrispInfo; vCrisp0 = aCrisp0; vCrisp1 = aCrisp1; vCrisp2 = aCrisp2;`;
+// Which candidate region a fragment lies in. Bit-plane b's field is positive on the side where
+// colour bit b is set, so a region with colour code c lies where every plane has c's sign. A
+// candidate's violation is how far (mm) the fragment lies on the wrong side of any plane that
+// separates the candidates; the fragment takes the candidate with the least violation. Between
+// two regions that differ in one plane the violations are +d and -d, so the switch falls exactly
+// on that plane's zero contour, which is the drawn line. `gap` is the distance (mm) to the switch
+// with the runner-up, for anti-aliasing. n = 0 keeps the per-vertex blend.
+export const CRISP_FRAG_PARS = `
+varying vec4 vSigned;
+flat varying float vCrispInfo;
+flat varying vec4 vCrisp0;
+flat varying vec4 vCrisp1;
+flat varying vec4 vCrisp2;
+struct GbCrisp { int n; int best; int second; float gap; int info; };
+float gbViolation(int c, int mask) {
+    float v = -1e6;
+    for (int b = 0; b < 4; b++) {
+        if (((mask >> b) & 1) == 0) continue;
+        v = max(v, ((c >> b) & 1) == 1 ? -vSigned[b] : vSigned[b]);
+    }
+    return v;
+}
+GbCrisp gbCrispPick(float on) {
+    GbCrisp r = GbCrisp(0, 0, 1, 1e6, 0);
+    if (on < 0.5) return r;
+    int info = int(vCrispInfo + 0.5);
+    r.n = info & 3; r.info = info;
+    if (r.n == 0) return r;
+    int c0 = (info >> 2) & 15, c1 = (info >> 6) & 15, c2 = (info >> 10) & 15;
+    int mask = 0;
+    if (r.n > 1) mask |= c0 ^ c1;
+    if (r.n > 2) mask |= (c0 ^ c2) | (c1 ^ c2);
+    float v0 = gbViolation(c0, mask);
+    float v1 = r.n > 1 ? gbViolation(c1, mask) : 1e6;
+    float v2 = r.n > 2 ? gbViolation(c2, mask) : 1e6;
+    if (v0 <= v1 && v0 <= v2) { r.best = 0; r.second = v1 <= v2 ? 1 : 2; }
+    else if (v1 <= v2) { r.best = 1; r.second = v0 <= v2 ? 0 : 2; }
+    else { r.best = 2; r.second = v0 <= v1 ? 0 : 1; }
+    float vb = r.best == 0 ? v0 : (r.best == 1 ? v1 : v2);
+    float vs = r.second == 0 ? v0 : (r.second == 1 ? v1 : v2);
+    r.gap = 0.5 * (vs - vb);
+    return r;
+}
+vec4 gbCrispCand(int k) { return k == 0 ? vCrisp0 : (k == 1 ? vCrisp1 : vCrisp2); }
+bool gbCrispWall(int info, int k) { return ((info >> (14 + k)) & 1) == 1; }`;
+
 // ---- Glass cortex --------------------------------------------------------
 const glassVert = `
 varying vec3 vNormal;
@@ -322,6 +389,8 @@ export function makeSharedVoxelUniforms(style = {}) {
         // 1 once an atlas is loaded: aMask then marks the medial wall (0) on every surface sheet,
         // which the threshold depth pass flags so no fold lines are drawn on a blank wall.
         uWallKnown: { value: 0.0 },
+        // 1 while every surface sheet of this overlay carries crisp parcel edges (CRISP_VERT_PARS).
+        uCrisp: { value: 0.0 },
         uMaskColor: { value: new THREE.Color(0xdcdcdc) },
         uBaseColor: { value: new THREE.Color(0xcccccc) },
         uNoDataColor: { value: new THREE.Color(0xcccccc) },
@@ -403,6 +472,19 @@ export function makeVoxelMaterial(style = {}, shared) {
     return mat;
 }
 
+// One candidate region of a crisp parcel edge as the surface material paints it, in the same
+// order as the per-vertex path: the masked wall, then no data (colour -1, see
+// fillCrispCandidates), then below threshold (the base colour, or alpha 0 where the colour pass
+// would leave a hole).
+const CRISP_SIDE = `
+vec4 gbCrispSide(vec4 side, bool wall) {
+    if (uMaskApply > 0.5 && wall) return vec4(uMaskColor, 1.0);
+    if (side.r < -0.5) return vec4(uNoDataColor, 1.0);
+    if (abs(side.a) < uThreshold || (uPositiveOnly > 0.5 && side.a < 0.0))
+        return uBaseApply > 0.5 ? vec4(uBaseColor, 1.0) : vec4(0.0);
+    return vec4(side.rgb, 1.0);
+}`;
+
 export function makeSurfaceMaterial(style = {}, shared) {
     const mat = new THREE.MeshPhongMaterial({
         vertexColors: true, side: THREE.FrontSide,
@@ -414,23 +496,40 @@ export function makeSurfaceMaterial(style = {}, shared) {
         Object.assign(shader.uniforms, shared);
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>',
-                `#include <common>\n attribute float aValue;\n attribute float aMask;\n attribute float aNoData;\n varying float vThreshValue;\n varying float vMask;\n varying float vNoData;\n varying float vViewZ;\n ${SLICE_VERT_PARS}`)
+                `#include <common>\n attribute float aValue;\n attribute float aMask;\n attribute float aNoData;\n varying float vThreshValue;\n varying float vMask;\n varying float vNoData;\n varying float vViewZ;\n ${SLICE_VERT_PARS}\n ${CRISP_VERT_PARS}`)
             .replace('#include <begin_vertex>',
-                `#include <begin_vertex>\n vThreshValue = aValue;\n vMask = aMask;\n vNoData = aNoData;`)
+                `#include <begin_vertex>\n vThreshValue = aValue;\n vMask = aMask;\n vNoData = aNoData;\n ${CRISP_VERT_ASSIGN}`)
             .replace('#include <project_vertex>',
                 `#include <project_vertex>\n vViewZ = -mvPosition.z;\n ${SLICE_VERT_ASSIGN}`);
         shader.fragmentShader =
-            `uniform float uThreshold, uMaxAbs, uPositiveOnly, uNearZ, uFarZ, uDepthNearZ, uDepthFarZ, uDepthCut, uVeilStrength, uVeilK, uEmissiveBoost, uGlintAmt, uGlintPow;\n             uniform vec3 uVeilColor, uBaseColor;\n             uniform float uBaseApply, uMaskApply;\n             uniform vec3 uMaskColor, uNoDataColor;\n             varying float vThreshValue; varying float vMask; varying float vNoData; varying float vViewZ;\n             ${SLICE_FRAG_PARS}\n` + shader.fragmentShader;
+            `uniform float uThreshold, uMaxAbs, uPositiveOnly, uNearZ, uFarZ, uDepthNearZ, uDepthFarZ, uDepthCut, uVeilStrength, uVeilK, uEmissiveBoost, uGlintAmt, uGlintPow;\n             uniform vec3 uVeilColor, uBaseColor;\n             uniform float uBaseApply, uMaskApply, uCrisp;\n             uniform vec3 uMaskColor, uNoDataColor;\n             varying float vThreshValue; varying float vMask; varying float vNoData; varying float vViewZ;\n             ${SLICE_FRAG_PARS}\n             ${CRISP_FRAG_PARS}\n             ${CRISP_SIDE}\n` + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
             `#include <color_fragment>
              if (gbSliceDiscard(vWorldPos)) discard;
              float gateZf = clamp((vViewZ - uDepthNearZ) / max(uDepthFarZ - uDepthNearZ, 1e-3), 0.0, 1.0);
              float keepDepth = max(0.02, 1.0 - clamp(uDepthCut, 0.0, 1.0));
              if (uDepthCut > 0.0001 && gateZf > keepDepth) discard;
+             // Millimetres per screen pixel, from the bit-plane fields' screen gradients (a
+             // distance field has a unit gradient in mm), taken before any branch so that the
+             // derivatives are defined.
+             vec4 gbDx = dFdx(vSigned), gbDy = dFdy(vSigned);
+             float gbMmPerPx = max(max(length(vec2(gbDx.x, gbDy.x)), length(vec2(gbDx.y, gbDy.y))),
+                                   max(length(vec2(gbDx.z, gbDy.z)), length(vec2(gbDx.w, gbDy.w))));
              bool gbMasked = uMaskApply > 0.5 && vMask < 0.5;
              bool gbSub = abs(vThreshValue) < uThreshold
                        || (uPositiveOnly > 0.5 && vThreshValue < 0.0);
-             if (gbMasked) {
+             GbCrisp gbC = gbCrispPick(uCrisp);
+             if (gbC.n > 0) {
+                 // The fragment takes its own region's colour, so the colour changes under the
+                 // border line. Within half a pixel of the switch the runner-up is blended in by
+                 // its coverage: an anti-aliased edge even where no line is drawn over it.
+                 vec4 gbBest = gbCrispSide(gbCrispCand(gbC.best), gbCrispWall(gbC.info, gbC.best));
+                 if (gbBest.a < 0.5) discard;
+                 vec4 gbNext = gbCrispSide(gbCrispCand(gbC.second), gbCrispWall(gbC.info, gbC.second));
+                 float gbCover = (gbC.n < 2 || gbNext.a < 0.5) ? 1.0
+                     : clamp(0.5 + gbC.gap / max(gbMmPerPx, 1e-6), 0.0, 1.0);
+                 diffuseColor.rgb = mix(gbNext.rgb, gbBest.rgb, gbCover);
+             } else if (gbMasked) {
                  diffuseColor.rgb = uMaskColor;
              } else if (vNoData > 0.5) {
                  // No measurement here (NaN / unmodelled vertex): a flat grey at ANY threshold,

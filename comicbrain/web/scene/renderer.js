@@ -19,9 +19,10 @@ import { subcortexColors } from '../core/subcortex-colors.js?v=peak-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=clim-v1';
 import { peakMarchParams } from '../core/peak.js?v=peak-v1';
-import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=peak-v1';
-import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=peak-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=peak-v1';
+import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
+import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=crisp-v1';
+import { regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=crisp-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
@@ -43,6 +44,29 @@ function applyVoxelAlpha(mat, alpha) {
 function setPassColor(pass, hex) {
     _colScratch.set(hex);
     pass.outlineMaterial.uniforms.uColor.value.set(_colScratch.r, _colScratch.g, _colScratch.b);
+}
+
+// ---- crisp parcel edges (see CRISP_VERT_PARS in materials.js) ---------------------------------
+// Attributes a sheet carries while it is drawn with crisp parcel edges. aSigned is borrowed from a
+// border geometry of the engine that set it up; the rest belong to the sheet.
+const CRISP_ATTRS = ['aSigned', 'aCrispInfo', 'aCrisp0', 'aCrisp1', 'aCrisp2'];
+// Candidate regions per atlas hemisphere (its label array), shared by every sheet and engine that
+// draws it: { medialWall, colour, cands }. Each sheet wraps cands.info in its own
+// BufferAttribute, so disposing one overlay's geometry never frees a buffer another one draws.
+const crispCandCache = new WeakMap();
+
+function sameColouring(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+}
+
+/** Take a sheet back to the per-vertex blend. Its own candidate buffers are kept (tm.crispBuf)
+ *  so a later set-up reuses them rather than allocating new GPU buffers. */
+function clearCrisp(tm) {
+    const g = tm.mesh.geometry;
+    for (const a of CRISP_ATTRS) if (g.attributes[a]) g.deleteAttribute(a);
+    tm.crisp = null;
 }
 
 export function createEngine({ renderer, width, height, sceneModel, colormaps, config }) {
@@ -245,6 +269,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             (cortexGeo[tm.meta.variant] ||= {})[tm.meta.hemisphere] = tm.mesh.geometry;
     const surfaceSheets = sceneModel.meshes.filter(
         (tm) => tm.meta.role === 'voxel' && tm.meta.variant === 'surface');
+    // The sheets outlive the engine (main.js keeps each overlay's meshes across rebuilds), so drop
+    // any crisp parcel edges a previous engine set up: their aSigned was that engine's.
+    for (const tm of surfaceSheets) clearCrisp(tm);
 
     function alignSurfaceSheets(content) {
         if (!surfaceSheets.length) return;
@@ -255,6 +282,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             const src = byHemi[tm.meta.hemisphere];
             if (!src || src.attributes.position.count !== tm.mesh.geometry.attributes.position.count) continue;
             const g = tm.mesh.geometry;
+            // A crisp sheet splits each triangle on the border line of the surface it is drawn on,
+            // so it takes that surface's signed field along with its positions.
+            const sig = tm.crisp && borderSigned[variant]?.[tm.meta.hemisphere];
+            if (sig && g.attributes.aSigned !== sig) g.setAttribute('aSigned', sig);
             if (g.attributes.position === src.attributes.position) continue;
             g.setAttribute('position', src.attributes.position);
             if (src.attributes.normal) g.setAttribute('normal', src.attributes.normal);
@@ -276,6 +307,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         scene.add(mesh);
         return { mesh, geo, src: tm };       // src.mesh.visible drives this one's visibility
     });
+    // Each border geometry's signed field by surface variant and hemisphere, for crisp sheets.
+    const borderSigned = {};
+    for (const b of borderMeshes)
+        (borderSigned[b.src.meta.variant] ||= {})[b.src.meta.hemisphere] = b.geo.attributes.aSigned;
     let parcLoaded = null;                   // name of the atlas currently written into aDist
     let parcAtlas = null;                    // its {lh, rh} label arrays, kept so `smooth` can re-derive
 
@@ -301,7 +336,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         parcLoaded = atlas ? name : null;
         parcAtlas = atlas || null;
         pushMaskUniforms();
-        if (!atlas) return;
+        if (!atlas) { setupCrisp(null, null, true); return; }
         // Write the cortex mask onto every surface sheet (same fsaverage vertex order).
         for (const tm of surfaceSheets) {
             const labels = atlas[tm.meta.hemisphere];
@@ -310,13 +345,82 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             for (let i = 0; i < labels.length; i++) a.array[i] = labels[i] >= 0 ? 1 : 0;
             a.needsUpdate = true;
         }
+        const medialWall = config.style.parcellation?.medialWall !== false;
+        // The parcel colouring per hemisphere, for crisp edges. Every surface variant of a
+        // hemisphere shares its topology and so its colouring; false if they ever disagree.
+        const colouring = {};
         for (const b of borderMeshes) {
-            const labels = atlas[b.src.meta.hemisphere];
+            const hemi = b.src.meta.hemisphere;
+            const labels = atlas[hemi];
             if (!labels) continue;           // a template with no lh/rh split has no atlas to draw
-            applyLabels(b.geo, b.src.mesh.geometry, labels, {
-                medialWall: config.style.parcellation?.medialWall !== false,
-            });
+            const c = applyLabels(b.geo, b.src.mesh.geometry, labels, { medialWall });
+            if (colouring[hemi] === undefined) colouring[hemi] = c;
+            else if (colouring[hemi] && !sameColouring(colouring[hemi].colour, c.colour))
+                colouring[hemi] = false;
         }
+        setupCrisp(atlas, colouring, medialWall);
+    }
+
+    /** Crisp parcel edges. A sheet whose map is constant within every region of the atlas (a
+     *  parcel table) gets the attributes CRISP_VERT_PARS reads, and an overlay whose sheets all
+     *  have them gets uCrisp. Every other sheet keeps the per-vertex blend. */
+    function setupCrisp(atlas, colouring, medialWall) {
+        const crispOk = new Array(N).fill(true), hasSheet = new Array(N).fill(false);
+        for (const tm of surfaceSheets) {
+            clearCrisp(tm);
+            const oi = tm.meta.overlay ?? 0;
+            hasSheet[oi] = true;
+            const hemi = tm.meta.hemisphere;
+            const labels = atlas && atlas[hemi];
+            const info = colouring && colouring[hemi];
+            const g = tm.mesh.geometry;
+            const n = g.attributes.position.count;
+            const noData = g.attributes.aNoData ? g.attributes.aNoData.array : null;
+            const sig = info && currentSigned(tm);
+            if (!(labels && info && sig && tm.values && g.attributes.color && labels.length === n
+                  && regionConstant(tm.values, labels) && (!noData || regionConstant(noData, labels)))) {
+                crispOk[oi] = false;
+                continue;
+            }
+            let cached = crispCandCache.get(labels);
+            if (!cached || cached.medialWall !== medialWall || !sameColouring(cached.colour, info.colour)) {
+                const cands = ringCandidates(labels, info.adj, info.colour, info.nParcels,
+                                             { includeWall: medialWall });
+                cached = { medialWall, colour: info.colour, cands };
+                crispCandCache.set(labels, cached);
+            }
+            const vec4 = () => new THREE.BufferAttribute(new Float32Array(n * 4), 4);
+            if (!tm.crispBuf || tm.crispBuf.c[0].count !== n)
+                tm.crispBuf = { c: [vec4(), vec4(), vec4()], info: null };
+            if (!tm.crispBuf.info || tm.crispBuf.info.array !== cached.cands.info)
+                tm.crispBuf.info = new THREE.BufferAttribute(cached.cands.info, 1);
+            g.setAttribute('aSigned', sig);
+            g.setAttribute('aCrispInfo', tm.crispBuf.info);
+            tm.crispBuf.c.forEach((a, k) => g.setAttribute(`aCrisp${k}`, a));
+            tm.crisp = { cands: cached.cands, labels };
+            fillCrispColours(tm);
+        }
+        for (let i = 0; i < N; i++) uniforms[i].uCrisp.value = (hasSheet[i] && crispOk[i]) ? 1 : 0;
+    }
+
+    /** The signed field of the surface a sheet sits on now (alignSurfaceSheets keeps it in step
+     *  per panel); a sheet still on its staged pial positions takes pial's, or any variant's. */
+    function currentSigned(tm) {
+        const hemi = tm.meta.hemisphere, pos = tm.mesh.geometry.attributes.position;
+        for (const v of Object.keys(borderSigned))
+            if (cortexGeo[v]?.[hemi]?.attributes.position === pos && borderSigned[v][hemi])
+                return borderSigned[v][hemi];
+        return borderSigned.pial?.[hemi]
+            || Object.values(borderSigned).map((byHemi) => byHemi[hemi]).find(Boolean) || null;
+    }
+
+    /** Copy each candidate region's colour and value onto every crisp vertex. Run after every
+     *  recolour, since the candidates hold colours, not values. */
+    function fillCrispColours(tm) {
+        const g = tm.mesh.geometry, c = tm.crispBuf.c;
+        fillCrispCandidates(tm.crisp.cands, tm.crisp.labels, g.attributes.color.array, tm.values,
+                            c.map((a) => a.array), g.attributes.aNoData ? g.attributes.aNoData.array : null);
+        for (const a of c) a.needsUpdate = true;
     }
 
     // Downsampled WORLD vertices for view-relative depth cues. Statistical samples
@@ -399,6 +503,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                         divergingMapOnPositive, divergingMapOnNegative, climRange);
                 tm.mesh.geometry.attributes.color.copyArray(lin);
                 tm.mesh.geometry.attributes.color.needsUpdate = true;
+                if (tm.crisp) fillCrispColours(tm);
             }
         }
         pushMaskUniforms();
@@ -1289,6 +1394,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         // Only the border geometries' own aDist buffers are freed — position/index are the cortex
         // meshes' attributes, which outlive the engine.
         for (const b of borderMeshes) { b.geo.deleteAttribute('position'); b.geo.setIndex(null); b.geo.dispose(); }
+        for (const tm of surfaceSheets) clearCrisp(tm);   // they held this engine's aSigned
         for (const ep of edgePasses) ep.dispose();
         clipTarget.dispose();
         voxelOnlyDepthTarget.dispose();

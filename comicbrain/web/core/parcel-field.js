@@ -178,3 +178,110 @@ export function smoothFields(fields, adj, iterations, active, lambda = 0.5) {
     }
     return fields;
 }
+
+/**
+ * Crisp parcel colours: the regions each vertex's triangles can show.
+ *
+ * A map that is constant within every region (a parcel table, see regionConstant) is drawn with
+ * crisp edges. Each fragment takes the colour of the region it lies in according to the smoothed
+ * bit-plane fields that also draw the border lines (signedBoundaryFields), instead of a blend of
+ * its triangle's three vertex colours. A blend spreads the change of colour across a whole
+ * triangle, and the smoothed line cuts across those triangles, so it showed as small teeth on
+ * either side of the line.
+ *
+ * A fragment shader sees per-vertex data from one corner of its triangle only (the provoking
+ * vertex, through flat varyings), so every vertex lists the regions of its closed one-ring: its
+ * own region first, then up to two more. Every corner of a triangle that touches the vertex lies in
+ * that ring, so the list holds every region the triangle can show. The shader identifies each
+ * candidate by its colour code and picks the one whose code the fragment's field signs violate
+ * least (scene/materials.js, CRISP_FRAG_PARS).
+ *
+ * Returns { cand, info, wall }. `cand` holds three region indices per vertex (-1 for none; the
+ * wall is region nParcels). `info` packs, per vertex, the candidate count (bits 0 and 1), the
+ * three colour codes (4 bits each, from bit 2) and three wall flags (bits 14 to 16); it stays
+ * below 2^17, so it is exact in a float32. A count of 0 keeps the per-vertex blend: the ring holds
+ * more than three regions, two of its regions share a colour (the fields cannot tell them apart),
+ * or it touches a wall that is left out of the fields (includeWall false).
+ */
+export function ringCandidates(labels, adj, colour, nParcels, { includeWall = true } = {}) {
+    const { offsets, neighbours } = adj;
+    const n = labels.length;
+    const wall = nParcels;
+    const region = (v) => (labels[v] < 0 ? wall : labels[v]);
+    const cand = new Int32Array(3 * n).fill(-1);
+    const info = new Float32Array(n);
+    const ring = [];
+    for (let v = 0; v < n; v++) {
+        ring.length = 0;
+        ring.push(region(v));
+        let ok = true;
+        for (let e = offsets[v]; e < offsets[v + 1] && ok; e++) {
+            const r = region(neighbours[e]);
+            if (ring.includes(r)) continue;
+            if (ring.length === 3) ok = false;
+            else ring.push(r);
+        }
+        if (ok && ring.length > 1) {
+            if (!includeWall && ring.includes(wall)) ok = false;
+            else if (new Set(ring.map((r) => colour[r])).size !== ring.length) ok = false;
+        }
+        if (!ok) continue;
+        let packed = ring.length;
+        for (let k = 0; k < ring.length; k++) {
+            cand[3 * v + k] = ring[k];
+            packed += colour[ring[k]] << (2 + 4 * k);
+            if (ring[k] === wall) packed += 1 << (14 + k);
+        }
+        info[v] = packed;
+    }
+    return { cand, info, wall };
+}
+
+/** True when `values` is constant within every region of `labels` (the wall, label < 0, counts as
+ *  one region), so the map can be drawn with crisp parcel edges. NaN counts as equal to NaN. */
+export function regionConstant(values, labels) {
+    if (!values || values.length !== labels.length) return false;
+    let maxLabel = -1;
+    for (let v = 0; v < labels.length; v++) if (labels[v] > maxLabel) maxLabel = labels[v];
+    const seen = new Uint8Array(maxLabel + 2);
+    const first = new Float64Array(maxLabel + 2);
+    for (let v = 0; v < labels.length; v++) {
+        const r = labels[v] < 0 ? maxLabel + 1 : labels[v];
+        const x = values[v];
+        if (!seen[r]) { seen[r] = 1; first[r] = x; continue; }
+        const y = first[r];
+        if (x !== y && !(x !== x && y !== y)) return false;
+    }
+    return true;
+}
+
+/**
+ * Write each vertex's three candidate colours (rgb) and values (see ringCandidates) into
+ * `outs[0..2]`, four floats per vertex. A region's colour and value are read from one of its own
+ * vertices: the map is constant within regions (regionConstant), so any vertex will do. A region
+ * with no data (its `noData` flag set, or a NaN value) gets the colour (-1, -1, -1) and the value
+ * 0, which the shader reads as "draw the no-data grey"; no NaN ever reaches the GPU. An empty slot
+ * is all zeros.
+ */
+export function fillCrispCandidates(cands, labels, colours, values, outs, noData = null) {
+    const { cand, wall } = cands;
+    const rep = new Int32Array(wall + 1).fill(-1);
+    for (let v = 0; v < labels.length; v++) {
+        const r = labels[v] < 0 ? wall : labels[v];
+        if (rep[r] < 0) rep[r] = v;
+    }
+    for (let v = 0; v < labels.length; v++) {
+        for (let k = 0; k < 3; k++) {
+            const out = outs[k], i = 4 * v, r = cand[3 * v + k];
+            const s = r >= 0 ? rep[r] : -1;
+            if (s < 0) { out[i] = out[i + 1] = out[i + 2] = out[i + 3] = 0; continue; }
+            const x = values[s];
+            if ((noData && noData[s] > 0.5) || x !== x) {
+                out[i] = out[i + 1] = out[i + 2] = -1; out[i + 3] = 0;
+                continue;
+            }
+            out[i] = colours[3 * s]; out[i + 1] = colours[3 * s + 1]; out[i + 2] = colours[3 * s + 2];
+            out[i + 3] = x;
+        }
+    }
+}

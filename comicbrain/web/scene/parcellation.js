@@ -22,8 +22,8 @@
  * this same engine through Playwright) and a bring-your-own atlas needs no baking.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=peak-v1';
-import { buildAdjacency, colorParcels, signedBoundaryFields, smoothFields, PLANES } from '../core/parcel-field.js?v=depth-auto-v3';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=crisp-v1';
+import { buildAdjacency, colorParcels, signedBoundaryFields, smoothFields, PLANES } from '../core/parcel-field.js?v=crisp-v1';
 
 /** Distances are capped here (mm). The line is ~1 mm wide, so anything beyond this is "far"; the
  *  cap is what keeps the propagation O(boundary ring count) instead of O(whole surface). */
@@ -117,6 +117,8 @@ export function makeBorderGeometry(srcGeo) {
  * `labels` is the int16 per-vertex array for this hemisphere (-1 = not cortex).
  * Fails loudly on a vertex-count mismatch — a custom template whose surfaces are not fsaverage
  * must not silently draw another brain's parcel boundaries.
+ * Returns the parcel colouring it used ({ colour, nParcels, adj }), which crisp parcel edges need
+ * (core/parcel-field.js regionPairs): their sign must come from the same bit-planes as the line.
  */
 export function applyLabels(borderGeo, srcGeo, labels, { medialWall = true } = {}) {
     const n = srcGeo.attributes.position.count;
@@ -142,4 +144,5 @@ export function applyLabels(borderGeo, srcGeo, labels, { medialWall = true } = {
     smoothFields(fields, adj, CONTOUR_SMOOTHING, active);
     borderGeo.attributes.aSigned.copyArray(fields);
     borderGeo.attributes.aSigned.needsUpdate = true;
+    return { colour, nParcels: maxLabel + 1, adj };
 }

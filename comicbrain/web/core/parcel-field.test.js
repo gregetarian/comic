@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAdjacency, colorParcels, signedBoundaryFields, smoothFields, PLANES }
-    from './parcel-field.js';
+import { buildAdjacency, colorParcels, signedBoundaryFields, smoothFields, PLANES,
+    ringCandidates, regionConstant, fillCrispCandidates } from './parcel-field.js';
 
 /** A flat W×H vertex grid split into two triangles per cell — a mesh with known geometry, so the
  *  distances below are checkable by hand (unit spacing ⇒ 1 mm per step). */
@@ -140,4 +140,188 @@ test('smoothFields with 0 iterations is the identity', () => {
     const copy = [...f];
     smoothFields(f, adj, 0, null);
     assert.deepEqual([...f], copy);
+});
+
+/** Unpack a vertex's candidate info (see ringCandidates). */
+const unpack = (x) => ({
+    n: x & 3,
+    codes: [(x >> 2) & 15, (x >> 6) & 15, (x >> 10) & 15],
+    walls: [(x >> 14) & 1, (x >> 15) & 1, (x >> 16) & 1],
+});
+
+/** The shader's choice (CRISP_FRAG_PARS, gbCrispPick) ported line for line: the candidate slot
+ *  whose colour code the interpolated fields `s` violate least, or -1 to keep the blend. */
+function pick(info, s) {
+    const { n, codes } = unpack(info);
+    if (!n) return -1;
+    let mask = 0;
+    if (n > 1) mask |= codes[0] ^ codes[1];
+    if (n > 2) mask |= (codes[0] ^ codes[2]) | (codes[1] ^ codes[2]);
+    const violation = (c) => {
+        let v = -1e6;
+        for (let b = 0; b < PLANES; b++) if ((mask >> b) & 1) v = Math.max(v, ((c >> b) & 1) ? -s[b] : s[b]);
+        return v;
+    };
+    const v = codes.slice(0, n).map(violation);
+    let best = 0;
+    for (let k = 1; k < n; k++) if (v[k] < v[best]) best = k;
+    return best;
+}
+
+/** Smoothed fields and candidates for a labelled grid, as the renderer builds them. */
+function crispSetup(W, H, labels, nParcels) {
+    const { positions, index, n } = grid(W, H);
+    const adj = buildAdjacency(index, n);
+    const colour = colorParcels(labels, adj, nParcels);
+    const fields = signedBoundaryFields(labels, adj, positions, colour, nParcels);
+    smoothFields(fields, adj, 4);
+    return { index, n, adj, colour, fields, cands: ringCandidates(labels, adj, colour, nParcels) };
+}
+
+/** The region the shader paints at barycentric weights w in triangle t (the provoking vertex is
+ *  the triangle's last corner, as in WebGL). */
+function regionAt({ index, fields, cands }, t, w) {
+    const tri = [index[3 * t], index[3 * t + 1], index[3 * t + 2]];
+    const sum = w[0] + w[1] + w[2];
+    const s = [0, 1, 2, 3].map((b) => tri.reduce((a, v, i) => a + (w[i] / sum) * fields[v * PLANES + b], 0));
+    const prov = tri[2];
+    const k = pick(cands.info[prov], s);
+    return { region: k < 0 ? null : cands.cand[3 * prov + k], s, tri };
+}
+
+const SAMPLES = [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [1, 2, 6], [6, 2, 1], [2, 6, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+test('ringCandidates: each vertex lists its own region first, then the others in its one-ring', () => {
+    const W = 8, { index, n } = grid(W, 5);
+    const adj = buildAdjacency(index, n);
+    const labels = split(n, W, 4, 1, 0);
+    const colour = colorParcels(labels, adj, 2);
+    const { cand, info, wall } = ringCandidates(labels, adj, colour, 2);
+    assert.equal(wall, 2);
+    for (let v = 0; v < n; v++) {
+        const x = v % W, u = unpack(info[v]);
+        const near = x === 3 || x === 4;               // one step from the other side
+        assert.equal(u.n, near ? 2 : 1, `vertex ${v}`);
+        assert.equal(cand[3 * v], labels[v], 'own region first');
+        if (near) assert.equal(cand[3 * v + 1], 1 - labels[v]);
+        for (let k = 0; k < u.n; k++) assert.equal(u.codes[k], colour[cand[3 * v + k]]);
+        assert.equal(cand[3 * v + 2], -1);
+        assert.equal(Math.fround(info[v]), info[v], 'exact in a float32');
+    }
+});
+
+test('ringCandidates: keeps the blend where the fields cannot decide', () => {
+    // Four quadrants meet: a vertex whose ring holds all four has one more than it can carry.
+    const W = 8, H = 8, { index, n } = grid(W, H);
+    const adj = buildAdjacency(index, n);
+    const quad = new Int16Array(n);
+    for (let v = 0; v < n; v++) quad[v] = ((v % W) >= 4 ? 1 : 0) + (Math.floor(v / W) >= 4 ? 2 : 0);
+    const four = ringCandidates(quad, adj, colorParcels(quad, adj, 4), 4);
+    const ringSize = (v) => new Set([quad[v], ...[...adj.neighbours.slice(adj.offsets[v], adj.offsets[v + 1])]
+        .map((w) => quad[w])]).size;
+    const crowded = [...Array(n).keys()].filter((v) => ringSize(v) === 4);
+    assert.ok(crowded.length > 0);
+    for (const v of crowded) assert.equal(unpack(four.info[v]).n, 0, `vertex ${v}`);
+    assert.equal(unpack(four.info[0]).n, 1, 'far from the corner nothing changes');
+
+    // A one-column strip of 0 between 1 and 2, which never touch: 1 and 2 share a colour, so a
+    // strip vertex (whose ring holds both) cannot tell them apart.
+    const strip = new Int16Array(n);
+    for (let v = 0; v < n; v++) { const x = v % W; strip[v] = x < 4 ? 1 : x === 4 ? 0 : 2; }
+    const colour = colorParcels(strip, adj, 3);
+    assert.equal(colour[1], colour[2]);
+    const st = ringCandidates(strip, adj, colour, 3);
+    assert.equal(unpack(st.info[2 * W + 4]).n, 0);
+    assert.equal(unpack(st.info[2 * W + 3]).n, 2, 'a vertex beside the strip sees only 1 and 0');
+
+    // A wall left out of the fields: the parcels beside it keep the blend; the wall flag is set
+    // when it is in.
+    const wl = new Int16Array(n);
+    for (let v = 0; v < n; v++) wl[v] = (v % W) < 2 ? -1 : 0;
+    const wcol = colorParcels(wl, adj, 1);
+    assert.equal(unpack(ringCandidates(wl, adj, wcol, 1, { includeWall: false }).info[2]).n, 0);
+    const withWall = ringCandidates(wl, adj, wcol, 1);
+    const u = unpack(withWall.info[2]);
+    assert.equal(u.n, 2);
+    assert.deepEqual([withWall.cand[6], withWall.cand[7]], [0, 1]);
+    assert.deepEqual(u.walls, [0, 1, 0]);
+});
+
+test('regionConstant: true only when every region, the wall included, holds one value', () => {
+    const labels = Int16Array.from([0, 0, 1, 1, -1, -1]);
+    assert.equal(regionConstant(Float32Array.from([2, 2, -1, -1, 0, 0]), labels), true);
+    assert.equal(regionConstant(Float32Array.from([2, 2, -1, -1, 0, 3]), labels), false, 'wall varies');
+    assert.equal(regionConstant(Float32Array.from([2, 2.5, -1, -1, 0, 0]), labels), false);
+    assert.equal(regionConstant(Float32Array.from([NaN, NaN, 1, 1, 0, 0]), labels), true, 'NaN equals NaN');
+    assert.equal(regionConstant(Float32Array.from([1, 1]), labels), false, 'length mismatch');
+});
+
+test('fillCrispCandidates: each slot takes its region colour and value, no data as -1', () => {
+    const W = 6, { index, n } = grid(W, 3);
+    const adj = buildAdjacency(index, n);
+    const labels = split(n, W, 3, 1, 0);
+    const cands = ringCandidates(labels, adj, colorParcels(labels, adj, 2), 2);
+    const values = Float32Array.from(labels, (l) => (l ? 0.75 : NaN));
+    const colours = new Float32Array(3 * n);
+    for (let v = 0; v < n; v++) colours.set(labels[v] ? [1, 0, 0] : [0, 0, 1], 3 * v);
+    const outs = [0, 1, 2].map(() => new Float32Array(4 * n));
+    fillCrispCandidates(cands, labels, colours, values, outs);
+    const slot = (k, v) => [...outs[k].slice(4 * v, 4 * v + 4)];
+    assert.deepEqual(slot(0, 3), [1, 0, 0, 0.75], 'own region of a right-hand vertex');
+    assert.deepEqual(slot(1, 3), [-1, -1, -1, 0], 'its neighbour has no data (NaN)');
+    assert.deepEqual(slot(2, 3), [0, 0, 0, 0], 'empty slot');
+    assert.deepEqual(slot(0, 0), [-1, -1, -1, 0]);
+});
+
+test('crisp choice on a smoothed staircase: the colour changes exactly on the drawn line', () => {
+    // Two regions differ in one bit-plane, whose zero contour is the drawn line. At any point of
+    // any triangle the shader must paint the region on that point's side of the contour.
+    const W = 12, H = 12, labels = new Int16Array(W * H);
+    for (let v = 0; v < W * H; v++) labels[v] = (v % W) + Math.floor(v / W) > 11 ? 1 : 0;
+    const S = crispSetup(W, H, labels, 2);
+    const plane = 31 - Math.clz32(S.colour[0] ^ S.colour[1]);
+    const setRegion = (S.colour[1] >> plane) & 1 ? 1 : 0;
+    let checked = 0;
+    for (let t = 0; t < S.index.length / 3; t++) {
+        for (const w of SAMPLES) {
+            const { region, s } = regionAt(S, t, w);
+            assert.notEqual(region, null, `triangle ${t} kept the blend`);
+            if (Math.abs(s[plane]) < 1e-9) continue;
+            assert.equal(region, s[plane] > 0 ? setRegion : 1 - setRegion, `triangle ${t}, weights ${w}`);
+            checked++;
+        }
+    }
+    assert.ok(checked > 1500);
+});
+
+test('crisp choice at a junction of three regions: no blend, and each region where its fields say', () => {
+    // Left half region 0; the right half split into 1 (top) and 2 (bottom): a T junction.
+    const W = 12, H = 12, labels = new Int16Array(W * H);
+    for (let v = 0; v < W * H; v++) {
+        const x = v % W, y = Math.floor(v / W);
+        labels[v] = x < 6 ? 0 : y < 6 ? 1 : 2;
+    }
+    const S = crispSetup(W, H, labels, 3);
+    const codes = [0, 1, 2].map((r) => S.colour[r]);
+    assert.equal(new Set(codes).size, 3);
+    let checked = 0, agreed = 0, samples = 0, foreign = 0;
+    for (let t = 0; t < S.index.length / 3; t++) {
+        for (const w of SAMPLES) {
+            const { region, s, tri } = regionAt(S, t, w);
+            assert.notEqual(region, null, `triangle ${t} kept the blend`);
+            samples++;
+            if (!tri.some((v) => labels[v] === region)) foreign++;   // only in a sliver between two lines
+            // Where exactly one of the triangle's corner regions matches every field sign, that
+            // region is painted. (Between two contours of one boundary, whose regions differ in
+            // two planes, the signs can spell a third region that is not in the triangle; the
+            // shader keeps to the triangle's own regions there.)
+            const corners = [...new Set(tri.map((v) => labels[v]))];
+            const matches = corners.filter((r) =>
+                [0, 1, 2, 3].every((b) => ((codes[r] >> b) & 1) ? s[b] > 0 : s[b] < 0));
+            if (matches.length === 1) { checked++; if (matches[0] === region) agreed++; }
+        }
+    }
+    assert.ok(checked > 1000);
+    assert.equal(agreed, checked);
+    assert.ok(foreign < 0.01 * samples, `${foreign} of ${samples} samples painted a region the triangle lacks`);
 });

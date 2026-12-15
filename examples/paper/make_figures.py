@@ -1,10 +1,11 @@
 """Rebuild the manuscript's Figures 1 to 3.
 
-    python examples/paper/make_figures.py                    # writes figures/paper_figure{1,2}.{png,pdf}
-    python examples/paper/make_figures.py --field FIELD.csv  # adds paper_figure3 from the field in FIELD.csv
+    python examples/paper/make_figures.py                    # writes figures/paper_figure{1,2,3}.{png,pdf}
+    python examples/paper/make_figures.py --field FIELD.csv  # Figure 3 from another field of 100 values
     python examples/paper/make_figures.py --work DIR         # keep the renders in DIR; reuse them next time
 
-Figures 1 and 2 use the four Neurosynth maps bundled with Comicbrain. Every brain image comes from
+Figures 1 and 2 use the four Neurosynth maps bundled with Comicbrain, and Figure 3 the field in
+fig2_eigenfield_03.csv beside this script. Every brain image comes from
 a command printed in this file and run as written, from a working directory that holds `data/` and
 `recipes/`, the layout the manuscript's commands assume:
 
@@ -19,9 +20,10 @@ a command printed in this file and run as written, from a working directory that
    map as exposed voxel faces, a smooth mesh and a cortical projection.
 4. Figure 3: a field of 100 values on the Schaefer 100-parcel, 17-network atlas, (A) in five views
    of the pial surface and (B) in lateral views of the inflated surface, rendered from
-   recipes/parcels_pial.json and recipes/parcels_inflated.json. The field is not bundled with
-   Comicbrain: pass it with --field (one value per line, in the atlas's region order, left
-   hemisphere first). The script writes a copy with region names, which the commands read.
+   recipes/parcels_pial.json and recipes/parcels_inflated.json. The field holds one value per
+   line, in the atlas's region order with the left hemisphere first; it is a display example with
+   no biological interpretation, and --field replaces it. The script writes a copy with region
+   names, which the commands read, and renders the views again when that copy changes.
 
 The plates are laid out in headless Chromium, as the tutorial figures are, with titles, labels and
 legends in Computer Modern (examples/fonts). Legends are drawn from the same lookup tables and gamma
@@ -143,8 +145,10 @@ def composition_recipe():
 # Figure 3: one value per parcel of the Schaefer 100-parcel, 17-network atlas, on a linear RdBu_r
 # scale from -1 to 1. Cortex only; parcel boundaries and fold lines are drawn as separate lines,
 # and the medial wall, which has no parcel, is a neutral grey.
+FIELD = HERE / "fig2_eigenfield_03.csv"
 FIELD_ATLAS = "schaefer100_17"
 FIELD_TABLE = "data/eigenfield_schaefer100_17_named.csv"
+FIELD_IMAGES = (("parcels_pial.json", "parcels_pial.png"), ("parcels_inflated.json", "parcels_inflated.png"))
 FIELD_CMAP, FIELD_LIMITS = "RdBu_r", (-1, 1)
 MEDIAL_WALL = "#dcdcdc"
 
@@ -206,9 +210,10 @@ def parcels_inflated_recipe():
     }
 
 
-def write_field_table(field, data_dir):
+def write_field_table(field, work):
     """Name each value of `field` (one per line, in the atlas's region order) and write the
-    `region,value` table that --parcel-values reads."""
+    `region,value` table that --parcel-values reads. Renders of an earlier table are removed, so a
+    new field is never laid out with old images."""
     from comicbrain import parcels
     names = json.loads((ROOT / "comicbrain" / "web" / "data" / "parcels" / f"{FIELD_ATLAS}.json").read_text())["names"]
     rows = [line.strip() for line in Path(field).read_text().splitlines() if line.strip()]
@@ -220,8 +225,13 @@ def write_field_table(field, data_dir):
         raise SystemExit(f"{field}: {len(values)} values for the {len(names)} parcels of {FIELD_ATLAS}")
     if not np.isfinite(values).all() or (values == 0).any():
         raise SystemExit(f"{field}: every value must be finite and non-zero (zero marks the medial wall)")
-    data_dir.mkdir(parents=True, exist_ok=True)
-    parcels.write_value_table(parcels.model_vector_to_table(values, names, atlas=FIELD_ATLAS), data_dir / Path(FIELD_TABLE).name)
+    table = work / FIELD_TABLE
+    before = table.read_bytes() if table.exists() else None
+    table.parent.mkdir(parents=True, exist_ok=True)
+    parcels.write_value_table(parcels.model_vector_to_table(values, names, atlas=FIELD_ATLAS), table)
+    if table.read_bytes() != before:
+        for _, image in FIELD_IMAGES:
+            (work / image).unlink(missing_ok=True)
 
 
 # --- inputs ------------------------------------------------------------------------------------
@@ -520,12 +530,10 @@ def main():
     parser.add_argument("--work", default=None,
                         help="render in this directory and keep the renders; images it already holds are reused")
     parser.add_argument("--only", choices=["1", "2", "3"], default=None, help="build one figure")
-    parser.add_argument("--field", default=None,
+    parser.add_argument("--field", default=str(FIELD),
                         help="Figure 3's field: one value per line for the 100 parcels of schaefer100_17, "
-                             "in the atlas's order (left hemisphere first); without it Figure 3 is skipped")
+                             "in the atlas's order (left hemisphere first); default: the bundled fig2_eigenfield_03.csv")
     args = parser.parse_args()
-    if args.only == "3" and not args.field:
-        parser.error("Figure 3 needs --field")
 
     recipes = {"glass_views.json": glass_views_recipe(), "composition.json": composition_recipe(),
                "parcels_pial.json": parcels_pial_recipe(), "parcels_inflated.json": parcels_inflated_recipe()}
@@ -552,15 +560,12 @@ def main():
                 if not (work / f"language_{voxels}.png").exists():
                     run(fig2b_command(voxels), work)
             export(figure2_html(work), out, "paper_figure2", args.scale)
-        if args.only in (None, "3") and args.field:
-            write_field_table(args.field, work / "data")
-            for recipe, image in (("parcels_pial.json", "parcels_pial.png"),
-                                  ("parcels_inflated.json", "parcels_inflated.png")):
+        if args.only in (None, "3"):
+            write_field_table(args.field, work)
+            for recipe, image in FIELD_IMAGES:
                 if not (work / image).exists():
                     run(fig3_command(recipe, image), work)
             export(figure3_html(work), out, "paper_figure3", args.scale)
-        elif args.only is None:
-            print("Figure 3 skipped: pass its field with --field")
 
 
 if __name__ == "__main__":

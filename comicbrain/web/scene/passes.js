@@ -27,7 +27,7 @@
  * makes the clip test read the empty background as a surface sitting in front.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=peak-v1';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN, CRISP_VERT_PARS, CRISP_VERT_ASSIGN, CRISP_FRAG_PARS } from './materials.js?v=crisp-v1';
 
 /** Clear colour for every depth target: red = (R 1, G 0) = "far, no coverage".
  *  A colour primary is a fixed point of the sRGB transfer function, so it survives
@@ -514,6 +514,7 @@ void main(){
 export function makeThresholdDepthMaterial(sharedUniforms) {
     const s = sharedUniforms;
     const uSheet = { value: 0 };
+    const uCrispSheet = { value: 0 };
     const uBlankOnly = { value: 0 };
     const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
@@ -527,7 +528,7 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
             uBaseApply: s.uBaseApply,
             uMaskApply: s.uMaskApply,
             uWallKnown: s.uWallKnown,
-            uSheet, uBlankOnly,
+            uSheet, uCrispSheet, uBlankOnly,
             // share the overlay's slice uniforms so the voxel edges follow the cut too
             uSliceType: s.uSliceType, uSliceMode: s.uSliceMode,
             uSliceNormal: s.uSliceNormal, uSliceOffset: s.uSliceOffset,
@@ -537,10 +538,12 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
         vertexShader: `attribute float aValue; attribute float aClusterSize; attribute float aNoData; attribute float aMask;
             varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
             ${SLICE_VERT_PARS}
-            void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; vNoData=aNoData; vMask=aMask; ${SLICE_VERT_ASSIGN} gl_Position=projectionMatrix*p; }`,
-        fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut, uBaseApply, uMaskApply, uWallKnown, uSheet, uBlankOnly;
+            ${CRISP_VERT_PARS}
+            void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; vNoData=aNoData; vMask=aMask; ${SLICE_VERT_ASSIGN} ${CRISP_VERT_ASSIGN} gl_Position=projectionMatrix*p; }`,
+        fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut, uBaseApply, uMaskApply, uWallKnown, uSheet, uCrispSheet, uBlankOnly;
             varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
             ${SLICE_FRAG_PARS}
+            ${CRISP_FRAG_PARS}
             void main(){
                 if (gbSliceDiscard(vWorldPos)) discard;
                 bool sub = abs(vT) < uThreshold || (uPositiveOnly > 0.5 && vT < 0.0);
@@ -548,10 +551,21 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
                 if (uSheet > 0.5) {
                     // Mirror makeSurfaceMaterial (FrontSide): what it paints is solid, what it discards is a hole.
                     if (!gl_FrontFacing) discard;
-                    bool masked = uMaskApply > 0.5 && vMask < 0.5;
-                    bool painted = vNoData > 0.5 || masked || uBaseApply > 0.5;
+                    bool wall = vMask < 0.5;
+                    bool noData = vNoData > 0.5;
+                    GbCrisp crisp = gbCrispPick(uCrispSheet);
+                    if (crisp.n > 0) {
+                        // A crisp parcel edge (CRISP_FRAG_PARS): judge the region this fragment
+                        // lies in, as the colour pass does, so outlines follow the same line.
+                        vec4 side = gbCrispCand(crisp.best);
+                        wall = gbCrispWall(crisp.info, crisp.best);
+                        noData = side.r < -0.5;
+                        sub = abs(side.a) < uThreshold || (uPositiveOnly > 0.5 && side.a < 0.0);
+                    }
+                    bool masked = uMaskApply > 0.5 && wall;
+                    bool painted = noData || masked || uBaseApply > 0.5;
                     if (sub && !painted) discard;
-                    blank = masked || vNoData > 0.5 || (sub && uWallKnown > 0.5 && vMask < 0.5);
+                    blank = masked || noData || (sub && uWallKnown > 0.5 && wall);
                 } else {
                     if (uBlankOnly > 0.5) discard;
                     if (sub) discard;
@@ -568,6 +582,9 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
     mat.onBeforeRender = (_r, _scene, _cam, geometry) => {
         const sheet = geometry.attributes.aNoData ? 1 : 0;
         if (uSheet.value !== sheet) { uSheet.value = sheet; mat.uniformsNeedUpdate = true; }
+        // Crisp only for a sheet that carries the crisp attributes, while its overlay has them on.
+        const crisp = (sheet && geometry.attributes.aCrispInfo && s.uCrisp && s.uCrisp.value > 0.5) ? 1 : 0;
+        if (uCrispSheet.value !== crisp) { uCrispSheet.value = crisp; mat.uniformsNeedUpdate = true; }
     };
     /** Record only the blank sheet pixels (see above) while `on`. */
     mat.setBlankOnly = (on) => { uBlankOnly.value = on ? 1 : 0; };
