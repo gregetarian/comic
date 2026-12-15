@@ -125,6 +125,7 @@ def test_existing_copycli_spec_still_validates():
     (lambda s: {**s, "style": {**s["style"], "clim": [8, 1]}}, "clim"),
     (lambda s: {**s, "style": {**s["style"], "voxel": {"representation": "blobby"}}}, "representation"),
     (lambda s: {**s, "style": {**s["style"], "voxel": {"subcortexRepresentation": "surface"}}}, "subcortexRepresentation"),
+    (lambda s: {**s, "style": {**s["style"], "outline": {"sulci": "central"}}}, "outline.sulci"),
     (lambda s: {**s, "layout": {**s["layout"], "panels": [{**s["layout"]["panels"][0],
         "content": {**s["layout"]["panels"][0]["content"], "anatomyHemisphere": "left"}}]}}, "anatomy hemisphere"),
 ])
