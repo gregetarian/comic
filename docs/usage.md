@@ -71,7 +71,9 @@ surfaces are made by smoothing the midthickness in place, so they stay in MNI152
 A very inflated surface (fs_LR or fsaverage) has its sulci opened out, so its cortical lines
 run along the floors of the sulci. By default it draws the outline and two landmarks, the
 central sulcus and the lateral fissure; `--sulci all` (`style.outline.sulci: "all"`) draws
-every sulcus.
+every sulcus. With atlas borders shown, a fold that still hides a border (at the
+intraparietal sulcus, for example) is drawn as a border line, so the parcels' colours meet
+along a line there too.
 
 Limits of the fs_LR mesh:
 

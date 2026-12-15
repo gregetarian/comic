@@ -22,7 +22,7 @@ import { peakMarchParams } from '../core/peak.js?v=peak-v1';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=crisp-v1';
 import { regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=vinfl-v3';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=edge-v1';
 import { sulcalField } from '../core/sulci.js?v=vinfl-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
@@ -330,6 +330,33 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     const borderSigned = {};
     for (const b of borderMeshes)
         (borderSigned[b.src.meta.variant] ||= {})[b.src.meta.hemisphere] = b.geo.attributes.aSigned;
+
+    /** Give a shell that draws only its landmark lines (a very inflated shell; passes.js,
+     *  makeCortexDepthMaterial) the parcel of each vertex and the signed fields of its border lines,
+     *  so the cortex marks find the parcel borders its folds hide (LANDMARK_FOLD). aParcel is
+     *  label × 16 + the parcel's colour code (the medial wall is label nParcels, or −1 when it has no
+     *  border); aSigned is shared with the shell's border geometry. Pass null labels to detach. */
+    function attachParcels(b, labels, info, medialWall) {
+        const g = b.src.mesh.geometry;
+        if (!labels || !info || !g.attributes.aLandmark || labels.length !== g.attributes.position.count) {
+            if (g.attributes.aParcel) g.deleteAttribute('aParcel');
+            if (g.attributes.aSigned) g.deleteAttribute('aSigned');
+            return;
+        }
+        const n = labels.length, { colour, nParcels } = info;
+        const a = g.attributes.aParcel?.count === n ? g.attributes.aParcel
+            : new THREE.BufferAttribute(new Float32Array(n), 1);
+        for (let i = 0; i < n; i++) {
+            const p = labels[i] >= 0 ? labels[i] : (medialWall ? nParcels : -1);
+            a.array[i] = p < 0 ? -1 : p * 16 + colour[p];
+        }
+        a.needsUpdate = true;
+        g.setAttribute('aParcel', a);
+        g.setAttribute('aSigned', b.geo.attributes.aSigned);
+    }
+    // The shells outlive the engine (main.js keeps them across rebuilds): drop what a previous
+    // engine attached, which points at that engine's border geometries.
+    for (const b of borderMeshes) attachParcels(b, null);
     let parcLoaded = null;                   // name of the atlas currently written into aDist
     let parcAtlas = null;                    // its {lh, rh} label arrays, kept so `smooth` can re-derive
 
@@ -355,7 +382,11 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         parcLoaded = atlas ? name : null;
         parcAtlas = atlas || null;
         pushMaskUniforms();
-        if (!atlas) { setupCrisp(null, null, true); return; }
+        if (!atlas) {
+            for (const b of borderMeshes) attachParcels(b, null);
+            setupCrisp(null, null, true);
+            return;
+        }
         // Write the cortex mask onto every surface sheet (same fsaverage vertex order).
         for (const tm of surfaceSheets) {
             const labels = atlas[tm.meta.hemisphere];
@@ -373,6 +404,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             const labels = atlas[hemi];
             if (!labels) continue;           // a template with no lh/rh split has no atlas to draw
             const c = applyLabels(b.geo, b.src.mesh.geometry, labels, { medialWall });
+            attachParcels(b, labels, c, medialWall);
             if (colouring[hemi] === undefined) colouring[hemi] = c;
             else if (colouring[hemi] && !sameColouring(colouring[hemi].colour, c.colour))
                 colouring[hemi] = false;
@@ -1204,6 +1236,28 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                     const sc = anatomyScissor(camera, rect, au.uLineWidth.value);
                     if (sc) anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h, sc);
                 }
+            }
+
+            // Parcel borders that a fold of a very inflated shell hides, drawn on the fold's step in
+            // the border lines' style (passes.js, LANDMARK_FOLD). The fold pass above has just made
+            // the marks; without it, the marks are made here. Only where the folds outside the
+            // landmarks go undrawn: otherwise a fold line marks the step.
+            const hiddenEdges = config.style.outline.sulci !== 'all'
+                && borderMeshes.some((b) => b.mesh.visible && b.src.mesh.geometry.attributes.aParcel);
+            if (hiddenEdges) {
+                const ou = cortexOutline.outlineMaterial.uniforms;
+                const parc = config.style.parcellation || {};
+                setPassColor(cortexOutline, parc.color ?? '#1a1a1a');
+                ou.uLineWidth.value = (parc.width ?? 2.0) * outlineSaveScale;
+                ou.uOpacity.value = parc.opacity ?? 1.0;
+                ou.uThreshold.value = op.threshold;
+                ou.uClipApply.value = clip ? 1.0 : 0.0;
+                ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
+                ou.uOverVoxelAlpha.value = overVoxelAlpha;
+                ou.uBgMode.value = 3.0;
+                if (op.folds) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
+                else cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                ou.uOpacity.value = 1.0;
             }
 
             // Separately styled silhouettes run once per anatomical group, last. Each contour

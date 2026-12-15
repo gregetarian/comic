@@ -106,6 +106,9 @@ const SULC_NONE = 1e4;
 // G of a very inflated shell's pixels outside its landmark sulci when only those are drawn (still
 // above 0.5, so still covered), plus 0.1 for the right hemisphere (LANDMARK_FOLD).
 const LANDMARK_OFF_G = 0.6;
+// A of those pixels when the parcel they show is not known: no atlas, or a medial wall that has no
+// border lines (makeCortexDepthMaterial).
+const PARCEL_NONE = -1e4;
 
 /** The cortex outline's depth material: depth and coverage as makePlainDepthMaterial writes them,
  *  plus, on a shell that carries a sulcal field (geometry attributes aSulc and aSulcGrad, set by the
@@ -122,30 +125,49 @@ const LANDMARK_OFF_G = 0.6;
  *  rim about 3 mm wide around every landmark) has no field but keeps G = 1, so the folds at its
  *  edges are still drawn. Everywhere else (aLandmark 0) G is LANDMARK_OFF_G and up, still covered,
  *  and the mark pass draws no fold there (LANDMARK_FOLD). A shell without landmark labels keeps the
- *  field everywhere. */
+ *  field everywhere.
+ *
+ *  There A says which parcel the pixel shows, so the mark pass can find the parcel borders that a
+ *  fold hides (LANDMARK_FOLD). The renderer gives such a shell aParcel (label × 16 + the parcel's
+ *  colour code, or −1 where no border is drawn) and aSigned (the four signed fields its border lines
+ *  are drawn from; parcellation.js). Their signs give the colour code of the parcel shown, and it
+ *  changes exactly on a drawn border line. A vertex's own label, read flat across its triangle,
+ *  changes only at triangle edges, so it names the parcel only where its code agrees:
+ *    A = label × 16 + code    where the vertex's parcel has the code shown
+ *    A = −1 − code            elsewhere (the code is known, the label is not)
+ *    A = PARCEL_NONE          without an atlas, or on a medial wall drawn with no border */
 export function makeCortexDepthMaterial() {
-    const uSulc = { value: 0 }, uLandmarks = { value: 0 }, uLandmarkKey = { value: 0 };
+    const uSulc = { value: 0 }, uLandmarks = { value: 0 }, uLandmarkKey = { value: 0 }, uParcels = { value: 0 };
     const mat = new THREE.ShaderMaterial({
-        vertexShader: `attribute float aSulc, aLandmark; attribute vec3 aSulcGrad;
-varying float vDepth, vSulc, vLandmark; varying vec3 vGrad, vNorm;
+        vertexShader: `attribute float aSulc, aLandmark, aParcel; attribute vec3 aSulcGrad; attribute vec4 aSigned;
+varying float vDepth, vSulc, vLandmark; varying vec3 vGrad, vNorm; varying vec4 vSigned;
+flat varying float vParcel;
 ${SLICE_VERT_PARS}
 void main(){
     vec4 p = modelViewMatrix*vec4(position,1.); vDepth = -p.z;
-    vSulc = aSulc; vLandmark = aLandmark;
+    vSulc = aSulc; vLandmark = aLandmark; vParcel = aParcel; vSigned = aSigned;
     vGrad = (modelViewMatrix*vec4(aSulcGrad,0.)).xyz; vNorm = normalMatrix*normal;
     ${SLICE_VERT_ASSIGN} gl_Position = projectionMatrix*p;
 }`,
-        fragmentShader: `uniform float uSulc, uLandmarks, uSulcAll, uLandmarkKey;
-varying float vDepth, vSulc, vLandmark; varying vec3 vGrad, vNorm;
+        fragmentShader: `uniform float uSulc, uLandmarks, uSulcAll, uLandmarkKey, uParcels;
+varying float vDepth, vSulc, vLandmark; varying vec3 vGrad, vNorm; varying vec4 vSigned;
+flat varying float vParcel;
 ${SLICE_FRAG_PARS}
 void main(){
     if (gbSliceDiscard(vWorldPos)) discard;
     vec4 o = vec4(vDepth/500., 1., ${SULC_NONE.toFixed(1)}, ${SULC_NONE.toFixed(1)});
     vec3 n = normalize(vNorm);
     bool landmarksOnly = uSulc > 0.5 && uLandmarks > 0.5 && uSulcAll < 0.5;
-    if (landmarksOnly && vLandmark < 0.25)
+    if (landmarksOnly && vLandmark < 0.25) {
         o.g = ${LANDMARK_OFF_G.toFixed(2)} + 0.1*uLandmarkKey;      // outside the landmarks: no lines of its own
-    else if (uSulc > 0.5 && (!landmarksOnly || vLandmark > 0.75) && gl_FrontFacing && n.z > 0.2) {
+        o.a = ${PARCEL_NONE.toFixed(1)};
+        if (uParcels > 0.5 && vParcel > -0.5) {
+            int code = (vSigned.x > 0.0 ? 1 : 0) + (vSigned.y > 0.0 ? 2 : 0)
+                     + (vSigned.z > 0.0 ? 4 : 0) + (vSigned.w > 0.0 ? 8 : 0);
+            int p = int(vParcel + 0.5);
+            o.a = (p & 15) == code ? float(p) : -1.0 - float(code);
+        }
+    } else if (uSulc > 0.5 && (!landmarksOnly || vLandmark > 0.75) && gl_FrontFacing && n.z > 0.2) {
         o.g = 1.0 + 0.01*clamp(vSulc, 0.0, 49.0);
         o.ba = vGrad.xy - vGrad.z*n.xy/n.z;
     }
@@ -153,15 +175,18 @@ void main(){
 }`,
         side: THREE.DoubleSide,
         // uSulcAll: 1 draws every sulcus (style.outline.sulci 'all'; set per frame by the engine).
-        uniforms: { uSulc, uLandmarks, uLandmarkKey, uSulcAll: { value: 0 }, ...sliceUniforms() },
+        uniforms: { uSulc, uLandmarks, uLandmarkKey, uParcels, uSulcAll: { value: 0 }, ...sliceUniforms() },
     });
     // One material draws every cortex shell (it is the scene override), so whether this one carries
-    // a field, and landmarks, is set per draw: uniforms, as makeThresholdDepthMaterial does (see there).
+    // a field, landmarks and parcels is set per draw: uniforms, as makeThresholdDepthMaterial does
+    // (see there).
     mat.onBeforeRender = (_r, _scene, _cam, geometry) => {
-        const on = geometry.attributes.aSulcGrad ? 1 : 0, lm = geometry.attributes.aLandmark ? 1 : 0;
+        const at = geometry.attributes;
+        const on = at.aSulcGrad ? 1 : 0, lm = at.aLandmark ? 1 : 0, parc = at.aParcel && at.aSigned ? 1 : 0;
         const key = geometry.userData.landmarkKey ?? 0;
-        if (uSulc.value !== on || uLandmarks.value !== lm || uLandmarkKey.value !== key) {
-            uSulc.value = on; uLandmarks.value = lm; uLandmarkKey.value = key; mat.uniformsNeedUpdate = true;
+        if (uSulc.value !== on || uLandmarks.value !== lm || uLandmarkKey.value !== key || uParcels.value !== parc) {
+            uSulc.value = on; uLandmarks.value = lm; uLandmarkKey.value = key; uParcels.value = parc;
+            mat.uniformsNeedUpdate = true;
         }
     };
     return mat;
@@ -296,7 +321,8 @@ void main(){
 // neighbours before marking, or it would draw as a round blot the size of the line.
 //
 // uBgMode: 0 = silhouette and interior lines, 1 = interior lines only (none within reach of the
-// background: a separate silhouette pass owns it), 2 = silhouette only.
+// background: a separate silhouette pass owns it), 2 = silhouette only, 3 = the hidden parcel edges
+// only (LANDMARK_FOLD), which the renderer draws in the parcel border lines' style.
 
 // Fraction of uThreshold (the depth change the four-tap test looked for across a line width) that
 // makes a jump between neighbouring pixels a fold, and the smaller fraction that continues one.
@@ -326,7 +352,9 @@ vec4 at(vec2 off) {
 // A mark is a point within half a pixel of a pixel's centre, kept as its offset from that centre in
 // two 8-bit channels; 0 = no mark. A border mark (RG) also carries its strength: its x is kept to
 // 1/126 px, as codes 1..127 when weak and 128..254 when strong. A fundus mark (SULC_MARK) is a
-// border mark with A = 1 and B = 0, where no silhouette mark can be.
+// border mark with A = 1 and B = 0, where no silhouette mark can be; a hidden parcel edge
+// (LANDMARK_FOLD) is one with A = 0.5 and B = 0. The passes after the mark pass join and prune the
+// hidden edges among themselves, and only the uBgMode 3 strokes draw them.
 const MARK_CODE = `
 vec2 encMark(vec2 o) { return (floor((o + 0.5) * 253.0 + 0.5) + 1.0) / 255.0; }
 vec2 decMark(vec2 c) { return (floor(c * 255.0 + 0.5) - 1.0) / 253.0 - 0.5; }
@@ -338,7 +366,8 @@ vec2 decBorder(vec2 c) {
     float x = floor(c.x * 255.0 + 0.5);
     return vec2((x - (x > 127.5 ? 128.0 : 1.0)) / 126.0 - 0.5, decMark(c).y);
 }
-bool fundusMark(vec4 m) { return m.b == 0.0 && m.a > 0.5; }`;
+bool fundusMark(vec4 m) { return m.b == 0.0 && m.a > 0.75; }
+bool edgeMark(vec4 m) { return m.b == 0.0 && m.a > 0.25 && m.a < 0.75; }`;
 
 // Speck tests for marksFrag: x is the value (depth or key) of covered pixel k of the 5×5 window v/c.
 const FOLD_SPECK = `
@@ -470,18 +499,32 @@ bool fundus(vec2 px, out vec2 off, out bool strong) {
 
 // Folds outside the landmarks (makeCortexDepthMaterial: G below 0.9 on a very inflated shell when
 // only the landmarks are drawn). A fold mark sits on the hidden side of its depth step. Where that
-// side lies in a landmark or its edge zone (the insula under the temporal lobe), the mark stays.
-// Elsewhere the step is the rim of one of the shallow valleys left on the surface and gets no mark,
-// unless the surface in front of it lies in another G band: another hemisphere, or a landmark.
+// side lies in a landmark or its edge zone (the insula under the temporal lobe), the mark stays (1).
+// Elsewhere the step is the rim of one of the shallow valleys left on the surface and gets no fold
+// mark (0), unless the surface in front of it lies in another G band: another hemisphere, or a
+// landmark (1). Where the surface in front shows another parcel than the hidden side (A; see
+// makeCortexDepthMaterial), the border between them lies in the part of the valley the fold hides,
+// so the colours meet along the step with no border line: the step is marked as a hidden parcel
+// edge (2), drawn in the border lines' style. Two parcels differ when their colour codes do (the
+// code changes exactly on a drawn border, so the edge meets the border lines either side), or when
+// both labels are known and differ (two parcels that do not touch can share a code).
 const LANDMARK_FOLD = `
-bool landmarkFold(vec2 px, float e[9], bool c[25], float jump) {
-    float g0 = at(vec2(0.0)).g;
-    if (g0 > 0.9) return true;
+bool otherParcel(float p, float q) {
+    if (p < -16.5 || q < -16.5) return false;          // PARCEL_NONE
+    float cp = p > -0.5 ? mod(p, 16.0) : -1.0 - p, cq = q > -0.5 ? mod(q, 16.0) : -1.0 - q;
+    return abs(cp - cq) > 0.5 || (p > -0.5 && q > -0.5 && abs(p - q) > 0.5);
+}
+int landmarkFold(vec2 px, float e[9], bool c[25], float jump) {
+    vec4 t0 = at(vec2(0.0));
+    if (t0.g > 0.9) return 1;
+    bool edge = false;
     for (int j = 1; j <= 3; j++) for (int i = 1; i <= 3; i++) {
         if ((i == 2 && j == 2) || !c[j*5 + i] || e[4] - e[(j - 1)*3 + i - 1] <= jump) continue;
-        if (abs(at(vec2(float(i - 2), float(j - 2)) * px).g - g0) > 0.05) return true;
+        vec4 t = at(vec2(float(i - 2), float(j - 2)) * px);
+        if (abs(t.g - t0.g) > 0.05) return 1;
+        if (otherParcel(t0.a, t.a)) edge = true;
     }
-    return false;
+    return edge ? 2 : 0;
 }`;
 
 /** The mark pass for `kind` 'fold' (depth jumps, the cortex) or 'region' (key changes, the subcortex).
@@ -524,8 +567,15 @@ void main(){
                 b += halfway; nb += 1.0; big = max(big, e[4] - n);
             }
         }
-        if (nb > 0.0 && ${fold ? 'thinnest(b / nb, v, c, e, jump) && !onBlank(v, c, px) && landmarkFold(px, e, c, jump)' : 'true'})
-            o.rg = encBorder(b / nb, ${fold ? 'big > strong' : 'true'});${fold ? `
+        ${fold ? `if (nb > 0.0 && thinnest(b / nb, v, c, e, jump) && !onBlank(v, c, px)) {
+            // A hidden parcel edge (2) is flagged in A with B = 0, so it cannot share a pixel with
+            // a silhouette mark; the silhouette is drawn there anyway.
+            int kind = landmarkFold(px, e, c, jump);
+            if (kind == 1 || (kind == 2 && ns == 0.0)) {
+                o.rg = encBorder(b / nb, big > strong);
+                if (kind == 2) o.a = 0.5;
+            }
+        }` : `if (nb > 0.0) o.rg = encBorder(b / nb, true);`}${fold ? `
         // A fundus where no fold was marked (a very inflated shell; see SULC_MARK).
         vec2 fo; bool fs;
         if (nb == 0.0 && ns == 0.0 && fundus(px, fo, fs) && !onBlank(v, c, px)) {
@@ -548,6 +598,7 @@ varying vec2 vUv;
 ${AT}
 ${MARK_CODE}
 void main(){
+    bool edges = uBgMode > 2.5;          // the hidden parcel edges, which no other mode draws
     float h = 0.5*uLineWidth;            // half the stroke
     float reach = h + 1.25;              // a mark (within half a pixel of its pixel) touches us from here
     int R = int(min(ceil(reach), ${MAX_STROKE_REACH}.0));
@@ -566,15 +617,16 @@ void main(){
             vec2 q = vec2(float(dx), float(dy));
             if (qx < lo.x || qx > hi.x || dot(q, q) > reach*reach) continue;
             vec4 m = texelFetch(tMarks, ivec2(qx, qy), 0);
-            if (m.r > 0.0) { vec2 t = q + decBorder(m.rg); dB2 = min(dB2, dot(t, t)); }
+            if (m.r > 0.0 && edgeMark(m) == edges) { vec2 t = q + decBorder(m.rg); dB2 = min(dB2, dot(t, t)); }
             if (m.b > 0.0) { vec2 t = q + decMark(m.ba); dS2 = min(dS2, dot(t, t)); }
         }
     }
     float dB = sqrt(dB2), dS = sqrt(dS2);
     vec4 C = at(vec2(0.0));
-    float d = uBgMode > 1.5 ? dS : (uBgMode > 0.5 ? dB : min(dB, dS));
+    float d = edges ? dB : (uBgMode > 1.5 ? dS : (uBgMode > 0.5 ? dB : min(dB, dS)));
     float s = clamp(h + 0.5 - d, 0.0, 1.0);
     if (uBgMode > 0.5 && uBgMode < 1.5 && (C.g < 0.5 || dS <= h)) s = 0.0;
+    if (edges && C.g < 0.5) s = 0.0;
     if (uClipApply > 0.5 && s > 0.0) {
         // The nearest surface around the stroke: this pixel and taps half a line width away.
         vec2 px = 1.0/uPanelPx;
@@ -595,6 +647,7 @@ void main(){
 // The seed pass, after the mark pass (folds only; see "Stroked outlines"): a strong border mark that
 // the prune pass would drop (fewer than PRUNE_MIN strong marks within PRUNE_R px) becomes weak. A
 // fundus mark needs a longer strong stretch, SULC_SEED_MIN strong marks within SULC_SEED_R px.
+// Hidden parcel edges (MARK_CODE) count only one another, and the other marks only one another.
 const seedFrag = `
 uniform sampler2D tMarks; uniform vec4 uPanelRect;
 ${MARK_CODE}
@@ -604,18 +657,21 @@ void main(){
     if (strongBorder(m.r)) {
         ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
         int n = 0;
+        bool edge = edgeMark(m);
         if (fundusMark(m)) {
             for (int j = -${SULC_SEED_R}; j <= ${SULC_SEED_R}; j++) for (int i = -${SULC_SEED_R}; i <= ${SULC_SEED_R}; i++) {
                 ivec2 q = P + ivec2(i, j);
                 if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
-                if (strongBorder(texelFetch(tMarks, q, 0).r)) n++;
+                vec4 t = texelFetch(tMarks, q, 0);
+                if (strongBorder(t.r) && !edgeMark(t)) n++;
             }
             if (n < ${SULC_SEED_MIN}) m.r -= 127.0 / 255.0;
         } else {
             for (int j = -${PRUNE_R}; j <= ${PRUNE_R}; j++) for (int i = -${PRUNE_R}; i <= ${PRUNE_R}; i++) {
                 ivec2 q = P + ivec2(i, j);
                 if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
-                if (strongBorder(texelFetch(tMarks, q, 0).r)) n++;
+                vec4 t = texelFetch(tMarks, q, 0);
+                if (strongBorder(t.r) && edgeMark(t) == edge) n++;
             }
             if (n < ${PRUNE_MIN}) m.r -= 127.0 / 255.0;     // codes 128..254 (strong) to 1..127 (weak)
         }
@@ -629,6 +685,7 @@ void main(){
 // mark's line rather than beside it: no more than 0.75 px across it. A steep surface seen at a grazing
 // angle has weak steps in every pixel beside its lines, and taking those in would thicken the lines.
 // Two fundus marks face the same way when their offsets are parallel either way round (SULC_MARK).
+// A hidden parcel edge continues only another, and the other marks only one another.
 const hystFrag = `
 uniform sampler2D tMarks; uniform vec4 uPanelRect;
 ${MARK_CODE}
@@ -638,12 +695,12 @@ void main(){
     if (m.r > 0.0 && !strongBorder(m.r)) {
         ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
         vec2 o = decBorder(m.rg);
-        bool continues = false;
+        bool edge = edgeMark(m), continues = false;
         for (int j = -${HYST_R}; j <= ${HYST_R}; j++) for (int i = -${HYST_R}; i <= ${HYST_R}; i++) {
             ivec2 q = P + ivec2(i, j);
             if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
             vec4 t = texelFetch(tMarks, q, 0);
-            if (!strongBorder(t.r)) continue;
+            if (!strongBorder(t.r) || edgeMark(t) != edge) continue;
             vec2 oq = decBorder(t.rg);
             // Across the strong mark's fold; a sulcus a pixel wide (no offset) takes this mark's.
             vec2 n = length(oq) > 0.1 ? normalize(oq) : (length(o) > 0.1 ? normalize(o) : vec2(0.0));
@@ -662,7 +719,8 @@ void main(){
 // reached them), and a mark with fewer than PRUNE_MIN marks of its kind within PRUNE_R px (itself
 // included) is a fragment a few pixels long, which a round brush would turn into a blot; it is
 // dropped too (for a fundus mark, fewer than SULC_PRUNE_MIN). A line loses no more than its last
-// PRUNE_R px or so at each end.
+// PRUNE_R px or so at each end. A hidden parcel edge counts only other hidden edges, and keeps its
+// flag (A, with B = 0) for the stroke pass.
 const pruneFrag = `
 uniform sampler2D tMarks; uniform vec4 uPanelRect;
 ${MARK_CODE}
@@ -673,15 +731,16 @@ void main(){
     if (m.r > 0.0 || m.b > 0.0) {
         ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
         int nb = 0, ns = 0;
+        bool edge = edgeMark(m);
         for (int j = -${PRUNE_R}; j <= ${PRUNE_R}; j++) for (int i = -${PRUNE_R}; i <= ${PRUNE_R}; i++) {
             ivec2 q = P + ivec2(i, j);
             if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
             vec4 t = texelFetch(tMarks, q, 0);
-            if (strongBorder(t.r)) nb++;
+            if (strongBorder(t.r) && edgeMark(t) == edge) nb++;
             if (t.b > 0.0) ns++;
         }
         if (nb < (fundusMark(m) ? ${SULC_PRUNE_MIN} : ${PRUNE_MIN})) m.rg = vec2(0.0);
-        if (ns < ${PRUNE_MIN}) m.ba = vec2(0.0);
+        if (ns < ${PRUNE_MIN} && m.b > 0.0) m.ba = vec2(0.0);
     }
     gl_FragColor = m;
 }`;
@@ -844,7 +903,7 @@ export class OutlinePass {
                 // line: LINE_DEPTH_TOL, or opts.voxelTol (the cortex lines: CORTEX_LINE_VOXEL_TOL).
                 uVoxelTol: { value: opts.voxelTol ?? LINE_DEPTH_TOL },
                 // 0 = draw silhouette + interior folds together (historical default), 1 = interior
-                // only, 2 = silhouette only. Set per frame by the engine.
+                // only, 2 = silhouette only, 3 = hidden parcel edges only. Set per frame by the engine.
                 uBgMode: { value: opts.bgMode ?? 0.0 },
             },
         });
@@ -922,6 +981,17 @@ export class OutlinePass {
         r.setViewport(x, y, w, h);
         if (scissor) r.setScissor(scissor.x, scissor.y, scissor.w, scissor.h);
         else r.setScissor(x, y, w, h);
+        r.setScissorTest(true);
+        r.render(this.quadScene, this.quadCamera);
+    }
+
+    /** Draw the strokes again from the marks the last update() made for the same panel (same
+     *  units), with the uniforms as they are now: the hidden parcel edges (uBgMode 3) in their own
+     *  colour and width after the folds. */
+    restroke(x, y, w, h) {
+        const r = this.renderer;
+        r.setViewport(x, y, w, h);
+        r.setScissor(x, y, w, h);
         r.setScissorTest(true);
         r.render(this.quadScene, this.quadCamera);
     }

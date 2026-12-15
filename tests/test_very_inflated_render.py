@@ -4,13 +4,22 @@ A very inflated surface has no folds left, so its lines run along the sulcal fun
 (style.outline.sulci 'landmarks') only the central sulcus and the lateral fissure are drawn; 'all'
 draws every sulcus. Each case paints the surface one flat colour, so the only dark pixels well
 inside the brain's outline are lines. Run for both bundled meshes: fsaverage, whose very inflated
-surface loads on first use, and fs_LR 32k, chosen by the map's vertex count."""
+surface loads on first use, and fs_LR 32k, chosen by the map's vertex count.
+
+The folds left on a very inflated surface (the overhang of the intraparietal sulcus) can hide a
+parcel border, so two parcels' colours meet along the fold with no line; that fold then gets a
+line in the border lines' style."""
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image
 from scipy import ndimage
 
 NVERTS = {"fsaverage": 163842, "fslr32k": 32492}
+ATLAS = "schaefer100_17"
+PARCELS = Path(__file__).resolve().parent.parent / "comicbrain" / "web" / "data" / "parcels"
 LAYOUT = {"grid": {"rows": 1, "cols": 1, "rowWeights": [1], "colWeights": [1]},
           "panels": [{"id": "p0", "camera": {"plane": "left_lateral"}, "cell": {"row": 0, "col": 0},
                       "framing": {"fit": "content"},
@@ -55,3 +64,41 @@ def test_very_inflated_surface_draws_its_landmark_sulci(session, tmp_path, mesh)
     # The landmarks are a few thousand pixels at this size, and lie on lines that 'all' draws.
     assert 150 < landmarks.sum() < 0.5 * every.sum()
     assert near_every[landmarks].mean() > 0.9
+
+
+def _parcels(session, tmp_path, name, parcellation):
+    """A lateral view of a parcel table whose neighbouring parcels have very different colours."""
+    names = json.loads((PARCELS / f"{ATLAS}.json").read_text())["names"]
+    n = len(names)
+    table = tmp_path / "spread.csv"
+    table.write_text("region,value\n" + "".join(
+        f"{k},{-0.9 + 1.8 * ((i * 37) % n) / (n - 1):.4f}\n" for i, k in enumerate(names)))
+    style = {"cortexSurface": "veryinflated", "colormap": "prism", "clim": [-1, 1], "gamma": 1,
+             "positiveOnly": False, "voxel": {"representation": "surface", "clusterMin": 0},
+             "parcellation": {"enabled": True, "atlas": ATLAS, **parcellation}}
+    out = tmp_path / f"{name}.png"
+    session.render(None, str(out), layout=LAYOUT, style=style, threshold=1e-9, cmap="prism",
+                   width=900, height=600, scale=1, colorbar=False,
+                   input_maps=[{"type": "parcel", "path": str(table), "atlas": ATLAS}])
+    return np.asarray(Image.open(out).convert("RGB"), dtype=float) / 255.0
+
+
+def test_every_parcel_border_has_a_line(session, tmp_path):
+    if not (PARCELS / f"{ATLAS}.bin.gz").exists():
+        pytest.skip(f"{ATLAS} is not baked")
+    bare = _parcels(session, tmp_path, "bare", {"opacity": 0})          # colours only
+    lined = _parcels(session, tmp_path, "lined", {"color": "#000000"})
+    inside = ndimage.binary_erosion(ndimage.binary_fill_holes(bare.min(-1) < 0.97), iterations=6)
+    # Where the colour changes across two pixels, away from the cortex lines both renders share.
+    lines = ndimage.binary_dilation(bare.max(-1) < 0.3, iterations=3)
+    step = np.zeros(bare.shape[:2])
+    step[:, :-2] = np.abs(bare[:, 2:] - bare[:, :-2]).max(-1)
+    step[:-2] = np.maximum(step[:-2], np.abs(bare[2:] - bare[:-2]).max(-1))
+    edges = (step > 0.15) & inside & ~lines
+    near_line = ndimage.binary_dilation(lined.max(-1) < 0.3, iterations=3)
+    missing = int((edges & ~near_line).sum())
+    print(f"colour-edge pixels {edges.sum()}, with a line within 3 px {near_line[edges].mean():.4f}, "
+          f"without {missing}")
+    assert edges.sum() > 5000, "the parcel colours no longer show their borders"
+    # Without the hidden borders about 450 of them (3%) had no line, along the folds.
+    assert missing < 100

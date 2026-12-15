@@ -263,6 +263,14 @@ along the very inflated surface, so that a step lying just outside a label keeps
 Elsewhere on the surface neither fundi nor depth steps are drawn, except where one hemisphere
 meets the other; `outline.sulci: "all"` draws every sulcus.
 
+A step left undrawn can still hide an atlas boundary. At the intraparietal sulcus, for
+example, one bank still overhangs the other, and two parcels can meet along the step with no
+boundary line between them. When atlas boundaries are shown, such a step is drawn in their
+colour, width and opacity. Each pixel's parcel is read from the signs of the signed distance
+fields that the boundary lines are drawn from, so the colour changes exactly where a boundary
+line runs, and the line along a step meets the visible boundary lines at its ends. Two parcels
+that do not touch can share those signs, so their vertex labels are compared as well.
+
 ## Figure configuration and reproducibility
 
 Layout and styling are represented by a JSON-serialisable configuration. It includes
