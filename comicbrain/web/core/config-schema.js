@@ -65,6 +65,11 @@ export const DEFAULTS = {
             // statistical surface where blobs overlap; 'anatomy' also lets the cortex,
             // subcortex and an active cut face occlude statistical geometry.
             depthMode: 'manual', // 'manual' | 'clusters' | 'anatomy'
+            // Which value colours a point on a blob. 'peak' (default) takes the strongest value
+            // along the line of sight through that blob, as a glass-brain maximum-intensity
+            // projection does, so a blob's colour reaches its core value. 'surface' uses the
+            // value where the surface sits, which lies near the threshold at a blob's edge.
+            colorBy: 'peak',     // 'peak' | 'surface'
             veil: { strength: 0.0, k: 7.4, color: '#ffffff' },   // depth colour veil OFF by default
             // Blob translucency. 1 = the opaque, self-occluding default. Below 1 the voxels stop
             // writing depth so you can genuinely see through them; that necessarily gives up exact
@@ -89,6 +94,8 @@ export const DEFAULTS = {
         // of being masked where a blob sits in front. overVoxelOpacity (0..1) is the stroke strength
         // for the buried portion: 1 = full black on top, <1 = a muted/greyed stroke that blends with
         // the voxel it crosses. The default is 0, so a nearer voxel fully hides the buried cortex line.
+        // Only a blob more than 3 mm in front of the cortex buries a line (passes.js,
+        // CORTEX_LINE_VOXEL_TOL); one inside the cortex or behind it never does.
         // anatomyColor: null = the subcortex line inherits `color`; set it to stroke the subcortical
         // structures in their own colour. silhouette controls the OUTER contours of the cortex and
         // subcortex as separate anatomical groups. Statistical overlays never define either contour,
@@ -170,6 +177,7 @@ export function overlayStyle(config, i = 0, meta = null) {
         clusterMin: ov.clusterMin ?? v.clusterMin,
         depthCut: ov.depthCut ?? v.depthCut,
         depthMode: ov.depthMode ?? v.depthMode,
+        colorBy: ov.colorBy ?? v.colorBy ?? 'peak',
         opacity: ov.opacity ?? v.opacity,
         smoothing: ov.smoothing ?? v.smoothing,
         shininess: ov.shininess ?? v.shininess,
@@ -225,6 +233,7 @@ const climOk = (c) => c == null || typeof c === 'number'
 const repOk = (r) => r == null || REPRESENTATIONS.has(r);
 const volumeRepOk = (r) => r == null || VOLUME_REPRESENTATIONS.has(r);
 const depthModeOk = (m) => m == null || ['manual', 'clusters', 'anatomy'].includes(m);
+const colorByOk = (m) => m == null || m === 'peak' || m === 'surface';
 // Line colours are validated (unlike the older style fields) because a typo'd colour renders as
 // black with no clue why — and a whole figure's line-art hangs on them. Absent (null/undefined)
 // always passes: validateConfig also runs on partial, un-normalised configs, and a missing field
@@ -257,6 +266,7 @@ export function validateConfig(cfg) {
     if (!alphaOk(cfg.style?.voxel?.opacity)) errors.push('style.voxel.opacity must be 0..1');
     if (!alphaOk(cfg.style?.voxel?.depthCut)) errors.push('style.voxel.depthCut must be 0..1');
     if (!depthModeOk(cfg.style?.voxel?.depthMode)) errors.push('style.voxel.depthMode must be manual, clusters, or anatomy');
+    if (!colorByOk(cfg.style?.voxel?.colorBy)) errors.push('style.voxel.colorBy must be peak or surface');
     if (!alphaOk(cfg.style?.voxel?.edges?.opacity)) errors.push('style.voxel.edges.opacity must be 0..1');
     (cfg.style?.overlays || []).forEach((o, i) => {
         if (!o) return;
@@ -266,6 +276,7 @@ export function validateConfig(cfg) {
             errors.push(`style.overlays[${i}].voxel.subcortexRepresentation invalid`);
         if (!alphaOk(o.voxel?.depthCut)) errors.push(`style.overlays[${i}].voxel.depthCut must be 0..1`);
         if (!depthModeOk(o.voxel?.depthMode)) errors.push(`style.overlays[${i}].voxel.depthMode must be manual, clusters, or anatomy`);
+        if (!colorByOk(o.voxel?.colorBy)) errors.push(`style.overlays[${i}].voxel.colorBy must be peak or surface`);
         if (!cutOk(o.cutOverlay)) errors.push(`style.overlays[${i}].cutOverlay invalid`);
     });
     const panels = cfg.layout?.panels || [];

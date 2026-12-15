@@ -87,7 +87,7 @@ def _override_recipe_style(style, args, supplied, n):
         'surface_base': 'voxel.surfaceBase', 'no_data_color': 'voxel.noDataColor', 'silhouette_color': 'outline.silhouette.color',
         'silhouette_w': 'outline.silhouette.width', 'border_color': 'parcellation.color',
         'border_w': 'parcellation.width', 'mask_color': 'parcellation.maskColor',
-        'edge_mode': 'voxel.edges.mode', 'depth_mode': 'voxel.depthMode',
+        'edge_mode': 'voxel.edges.mode', 'depth_mode': 'voxel.depthMode', 'color_by': 'voxel.colorBy',
         'subcortex_voxels': 'voxel.subcortexRepresentation',
         'cut_slab': 'cutOverlay.slabMm', 'cut_interpolation': 'cutOverlay.interpolation',
     }
@@ -309,6 +309,10 @@ def cli(argv=None):
     r.add_argument('--edge-mode', choices=['auto', 'outer', 'full'], default=None,
                    help='outer blob contours or full visible depth edges')
     r.add_argument('--depth-mode', choices=['manual', 'clusters', 'anatomy'], default=None)
+    r.add_argument('--color-by', choices=['peak', 'surface'], default=None,
+                   help='colour each point of a blob by the strongest value along the line of sight '
+                        'through that blob, as a glass-brain projection does (peak, the default), or by '
+                        'the value where the surface sits, near the threshold at a blob edge (surface)')
     r.add_argument('--subcortex-voxels', choices=['blocky', 'smooth'], default=None)
     r.add_argument('--line-color', default=None, metavar='#RRGGBB',
                    help='colour of the cortical fold (sulcal/gyral) lines (default #000000)')

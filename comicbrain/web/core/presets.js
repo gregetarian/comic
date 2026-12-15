@@ -6,7 +6,7 @@
  * 9-panel view are expressed in the SAME vocabulary — no code branches on panel
  * identity, so both render identically in the browser and headlessly.
  */
-import { normalizeConfig } from './config-schema.js?v=sheet-v1';
+import { normalizeConfig } from './config-schema.js?v=peak-v1';
 import { VIEWS } from './views.js?v=fslr-v2';
 
 const cortexVoxel = (hemisphere) => ({ roles: ['cortex', 'voxel'], hemisphere });

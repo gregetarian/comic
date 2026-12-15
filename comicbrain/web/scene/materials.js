@@ -32,10 +32,10 @@ export function sliceUniforms() {
 }
 // Fragment-stage declarations + the discard predicate (global scope, so it can be
 // prepended before main()). Coordinates are world mm (== vertex position; meshes at identity).
-export const SLICE_FRAG_PARS = `
+// The slice test alone (uniforms + function), usable in a vertex shader as well.
+const SLICE_TEST = `
 uniform float uSliceType, uSliceMode, uSliceOffset, uSliceRadius;
 uniform vec3 uSliceNormal, uSliceCenter, uSliceMin, uSliceMax;
-varying vec3 vWorldPos;
 bool gbSliceDiscard(vec3 p){
     if (uSliceType < 0.5) return false;
     bool ins;
@@ -44,6 +44,8 @@ bool gbSliceDiscard(vec3 p){
     else ins = all(greaterThan(p, uSliceMin)) && all(lessThan(p, uSliceMax));
     return (uSliceMode < 0.5) ? !ins : ins;
 }`;
+export const SLICE_FRAG_PARS = `${SLICE_TEST}
+varying vec3 vWorldPos;`;
 export const SLICE_VERT_PARS = `varying vec3 vWorldPos;`;
 export const SLICE_VERT_ASSIGN = `vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;`;
 
@@ -214,6 +216,84 @@ void main() {
 }
 
 // ---- Voxel (shiny, opaque, threshold + depth veil) -----------------------
+// ---- Peak colouring (voxel.colorBy 'peak') --------------------------------
+// A blob's mesh sits at its edge, where values are close to the threshold, so colouring each
+// point by the value under it makes every blob look pale. 'peak' instead marches from each mesh
+// vertex along the line of sight through the overlay's value volume (the cropped, thresholded
+// two-channel texture the cut face also samples: R = value, G = cluster size) and takes the
+// strongest value of ITS blob on that line, which is what a glass-brain maximum-intensity
+// projection shows. The march starts with a short grace distance (the smoothed surface lies
+// slightly outside the voxels it wraps) and stops where the line leaves the blob or meets a cut,
+// so a blob is never coloured by a different blob behind it. A vertex whose march never enters
+// supra-threshold tissue (a ray grazing the rim) keeps its own value.
+// The march runs in the VERTEX shader: once per vertex and panel, never per pixel, so a large
+// headless render costs the same as a small one. The value is interpolated across each triangle
+// (the meshes are fine, about a voxel per edge) and mapped to a colour per fragment, following
+// core/colormap.js (valueToT + sampleLUT + srgbToLinear) exactly, so 'peak' and 'surface' agree
+// wherever the values agree.
+export const PEAK_VERT_PARS = `
+uniform float uThreshold, uClusterMin;
+uniform float uPeakOn, uPeakHasCluster, uPeakStep, uPeakGrace, uPeakMaxSteps;
+uniform highp sampler3D uPeakTex;
+uniform mat4 uPeakInv;
+uniform vec3 uPeakDims;
+varying float vPeakVal;
+varying float vPeakHit;
+${SLICE_TEST}
+// Strongest value (carrying the blob's sign) along the line of sight from p0, within the blob
+// the line starts in. False when the line never enters supra-threshold tissue.
+bool gbPeakValue(vec3 p0, vec3 dir, float sgn, out float peak) {
+    float best = -1.0;
+    bool entered = false;
+    for (int i = 0; i < 640; i++) {
+        if (float(i) > uPeakMaxSteps) break;
+        float t = float(i) * uPeakStep;
+        vec3 p = p0 + dir * t;
+        if (gbSliceDiscard(p)) break;
+        vec3 tc = ((uPeakInv * vec4(p, 1.0)).xyz + 0.5) / uPeakDims;
+        bool outside = any(lessThan(tc, vec3(0.0))) || any(greaterThan(tc, vec3(1.0)));
+        vec2 s = outside ? vec2(0.0) : texture(uPeakTex, tc).rg;
+        float sv = s.r * sgn;
+        bool inside = sv >= uThreshold && (uPeakHasCluster < 0.5 || s.g >= uClusterMin);
+        if (inside) { entered = true; best = max(best, sv); }
+        else if (entered || t > uPeakGrace) break;
+    }
+    peak = best * sgn;
+    return entered;
+}
+vec3 gbPeakViewDir(vec3 pw) {
+    return isOrthographic
+        ? -normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]))
+        : normalize(pw - cameraPosition);
+}`;
+// After vWorldPos is set: the vertex's own value, replaced by its blob's peak when the march hits.
+export const PEAK_VERT_ASSIGN = `
+vPeakVal = aValue; vPeakHit = 0.0;
+if (uPeakOn > 0.5) {
+    float gbPk;
+    if (gbPeakValue(vWorldPos, gbPeakViewDir(vWorldPos), aValue < 0.0 ? -1.0 : 1.0, gbPk)) { vPeakVal = gbPk; vPeakHit = 1.0; }
+}`;
+export const PEAK_FRAG_PARS = `
+uniform float uPeakOn;
+uniform sampler2D uPeakLut;
+uniform float uPeakLutN, uPeakMode, uPeakGamma, uPeakHalf, uPeakUseClim, uPeakClimLo, uPeakClimHi;
+varying float vPeakVal;
+varying float vPeakHit;
+float gbPeakT(float v) {
+    if (uPeakUseClim > 0.5) {
+        float u = clamp((v - uPeakClimLo) / max(uPeakClimHi - uPeakClimLo, 1e-10), 0.0, 1.0);
+        if (uPeakMode > 0.5) { float c = 2.0 * u - 1.0; return 0.5 + 0.5 * sign(c) * pow(abs(c), uPeakGamma); }
+        return pow(u, uPeakGamma);
+    }
+    if (uPeakMode > 0.5) return 0.5 + 0.5 * sign(v) * pow(clamp(abs(v) / max(uMaxAbs, 1e-10), 0.0, 1.0), uPeakGamma);
+    if (uPeakHalf < -0.5) return 0.5 - 0.5 * pow(clamp(-v / max(uMaxAbs, 1e-10), 0.0, 1.0), uPeakGamma);
+    float t = pow(clamp(v / max(uMaxAbs, 1e-10), 0.0, 1.0), uPeakGamma);
+    return uPeakHalf > 0.5 ? 0.5 + 0.5 * t : t;
+}
+vec3 gbPeakSrgbToLinear(vec3 c) {
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}`;
+
 export function makeSharedVoxelUniforms(style = {}) {
     const v = style.voxel || {};
     const veil = v.veil || {};
@@ -245,6 +325,23 @@ export function makeSharedVoxelUniforms(style = {}) {
         uMaskColor: { value: new THREE.Color(0xdcdcdc) },
         uBaseColor: { value: new THREE.Color(0xcccccc) },
         uNoDataColor: { value: new THREE.Color(0xcccccc) },
+        // Peak colouring (see PEAK_VERT_PARS). Off until the renderer attaches a value volume.
+        uPeakOn: { value: 0.0 },
+        uPeakHasCluster: { value: 1.0 },
+        uPeakTex: { value: null },
+        uPeakInv: { value: new THREE.Matrix4() },
+        uPeakDims: { value: new THREE.Vector3(1, 1, 1) },
+        uPeakStep: { value: 1.0 },
+        uPeakGrace: { value: 3.0 },
+        uPeakMaxSteps: { value: 0.0 },
+        uPeakLut: { value: null },
+        uPeakLutN: { value: 256.0 },
+        uPeakMode: { value: 0.0 },
+        uPeakGamma: { value: 1.0 },
+        uPeakHalf: { value: 0.0 },
+        uPeakUseClim: { value: 0.0 },
+        uPeakClimLo: { value: 0.0 },
+        uPeakClimHi: { value: 1.0 },
         ...sliceUniforms(),
     };
 }
@@ -264,13 +361,13 @@ export function makeVoxelMaterial(style = {}, shared) {
         Object.assign(shader.uniforms, shared);
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>',
-                `#include <common>\n attribute float aValue;\n attribute float aClusterSize;\n varying float vThreshValue;\n varying float vClusterSize;\n varying float vViewZ;\n ${SLICE_VERT_PARS}`)
+                `#include <common>\n attribute float aValue;\n attribute float aClusterSize;\n varying float vThreshValue;\n varying float vClusterSize;\n varying float vViewZ;\n ${SLICE_VERT_PARS}\n ${PEAK_VERT_PARS}`)
             .replace('#include <begin_vertex>',
                 `#include <begin_vertex>\n vThreshValue = aValue;\n vClusterSize = aClusterSize;`)
             .replace('#include <project_vertex>',
-                `#include <project_vertex>\n vViewZ = -mvPosition.z;\n ${SLICE_VERT_ASSIGN}`);
+                `#include <project_vertex>\n vViewZ = -mvPosition.z;\n ${SLICE_VERT_ASSIGN}\n ${PEAK_VERT_ASSIGN}`);
         shader.fragmentShader =
-            `uniform float uThreshold, uMaxAbs, uPositiveOnly, uClusterMin, uNearZ, uFarZ, uDepthNearZ, uDepthFarZ, uDepthCut, uDepthMode, uVeilStrength, uVeilK, uEmissiveBoost, uGlintAmt, uGlintPow;\n             uniform sampler2D uOcclusionDepth; uniform vec2 uOcclusionViewportOrigin, uOcclusionViewportSize;\n             uniform vec3 uVeilColor;\n             varying float vThreshValue; varying float vClusterSize; varying float vViewZ;\n             ${SLICE_FRAG_PARS}\n` + shader.fragmentShader;
+            `uniform float uThreshold, uMaxAbs, uPositiveOnly, uClusterMin, uNearZ, uFarZ, uDepthNearZ, uDepthFarZ, uDepthCut, uDepthMode, uVeilStrength, uVeilK, uEmissiveBoost, uGlintAmt, uGlintPow;\n             uniform sampler2D uOcclusionDepth; uniform vec2 uOcclusionViewportOrigin, uOcclusionViewportSize;\n             uniform vec3 uVeilColor;\n             varying float vThreshValue; varying float vClusterSize; varying float vViewZ;\n             ${SLICE_FRAG_PARS}\n${PEAK_FRAG_PARS}\n` + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
             `#include <color_fragment>
              if (gbSliceDiscard(vWorldPos)) discard;
@@ -284,6 +381,12 @@ export function makeVoxelMaterial(style = {}, shared) {
                  vec2 occUv = (gl_FragCoord.xy - uOcclusionViewportOrigin) / max(uOcclusionViewportSize, vec2(1.0));
                  float frontZ = texture2D(uOcclusionDepth, clamp(occUv, vec2(0.0), vec2(1.0))).r * 500.0;
                  if (frontZ < 499.0 && vViewZ > frontZ + 0.35) discard;
+             }
+             // Colour by the blob's peak along the line of sight (marched per vertex, see PEAK_VERT_PARS).
+             if (uPeakOn > 0.5 && vPeakHit > 0.0) {
+                 float gbT = gbPeakT(vPeakVal);
+                 vec2 gbUv = vec2((gbT * (uPeakLutN - 1.0) + 0.5) / uPeakLutN, 0.5);
+                 diffuseColor.rgb = gbPeakSrgbToLinear(texture2D(uPeakLut, gbUv).rgb);
              }
              float zf = clamp((vViewZ - uNearZ) / max(uFarZ - uNearZ, 1e-3), 0.0, 1.0);
              float veil = log(1.0 + uVeilK * zf) / log(1.0 + uVeilK);

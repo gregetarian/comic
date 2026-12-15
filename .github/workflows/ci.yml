@@ -65,6 +65,10 @@ jobs:
           --ignore=tests/test_subcortex_render.py
           --ignore=tests/test_line_width.py
           --ignore=tests/test_assistant_panel.py
+          --ignore=tests/test_peak_color.py
+          --ignore=tests/test_glass_anatomy.py
+          --ignore=tests/test_lines_over_blobs.py
+          --ignore=tests/test_save_bars_font.py
 
   # ---- Fast, required: the browser-core JS unit tests (node's built-in test runner) ------
   node:
@@ -119,3 +123,7 @@ jobs:
           tests/test_subcortex_meshes.py
           tests/test_line_width.py
           tests/test_assistant_panel.py
+          tests/test_peak_color.py
+          tests/test_glass_anatomy.py
+          tests/test_lines_over_blobs.py
+          tests/test_save_bars_font.py

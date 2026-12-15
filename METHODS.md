@@ -167,6 +167,27 @@ space for a sheared affine.
 An optional size-preserving smoothing pass can further round the displayed surface. This
 changes only display geometry, not the source data.
 
+### Colour along the line of sight
+
+Vertices of the smooth surface lie at the edge of each blob, where values are close to the
+threshold, so colouring by the values sampled there gives pale blobs. By default
+(`voxel.colorBy: "peak"`), each vertex of blocky or smooth geometry takes instead the
+largest value along the line of sight within its own blob. The vertex shader steps from
+the vertex away from the viewer through the retained two-channel volume (thresholded
+values and component sizes, the grid that Cut map samples) and keeps the largest
+sign-adjusted value while the samples stay above the display threshold and the cluster
+minimum. Steps are half the smallest voxel edge, lengthened for very large grids so that
+the volume's diagonal takes at most 600 steps. The march may travel up to 1.5 voxel edges
+before entering the blob, because the smoothed surface can sit just outside the retained
+voxels, and it stops where it leaves the blob or meets a cut, so a stronger blob behind a
+weaker one does not change the weaker blob's colour. A vertex whose march never enters the
+blob keeps its own value. The values are interpolated across each triangle (the meshes
+have edges of about one voxel) and mapped to colours per pixel, so the cost depends on the
+number of vertices, not on the size of the image. The result matches a maximum-intensity
+projection where blobs do not overlap along the line of sight; where they do, the nearest
+blob hides the others. `colorBy: "surface"` keeps the per-vertex values. Peak colouring
+changes colours only, not geometry, thresholds or cluster membership.
+
 ## Surface projection and atlas boundaries
 
 Volume-to-surface mode samples the source volume at corresponding positions between the
@@ -211,8 +232,15 @@ depth at an opacity of 1. Lower opacity allows genuine transparency but gives up
 front-to-back sorting where translucent overlays intersect.
 
 Screen-space passes draw cortical folds, anatomical lines, voxel edges and the outer
-silhouette. These line sets can be styled independently. The optional depth veil fades
-deeper voxels towards a selected colour without changing their source values.
+silhouette. These line sets can be styled independently. A cortical line lies on the
+surface nearest the viewer, so it is drawn over any blob behind that surface, including a
+blob seen through the glass cortex. A blob hides the line only where it lies more than
+3 mm in front of the surface, about the thickness of the cortical ribbon: the threshold
+surface of a smoothed map extends a millimetre or two beyond the grey matter that holds
+it, and the template surface and the volume do not agree to the millimetre. The
+`outline.overVoxelOpacity` setting sets the strength of a line under a blob in front
+(0 by default, which hides it). The optional depth veil fades deeper voxels towards a
+selected colour without changing their source values.
 
 ## Figure configuration and reproducibility
 

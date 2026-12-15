@@ -32,6 +32,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 INPUTS = HERE / "inputs"
+sys.path.insert(0, str(HERE.parent))
+from figure_fonts import font_css, SERIF, MONO  # noqa: E402  (Computer Modern, inlined)
 
 # The three figures, in order: (part, title in tutorial.md).
 PARTS = [
@@ -64,7 +66,7 @@ comicbrain render --surface-map \\
   --grid 1x3 --views left_lateral,left_medial,dorsal \\
   --crop content -o fsaverage.png""", ["fsaverage"]),
 
-    ("inputs", "An HCP fs_LR 32k map (CIFTI) on its native mesh", "bash", """\
+    ("inputs", "A CIFTI map on its native fs_LR 32k mesh", "bash", """\
 comicbrain render language.dscalar.nii \\
   --surface veryinflated \\
   --threshold 3 --positive-only --cmap YlGnBu \\
@@ -72,7 +74,7 @@ comicbrain render language.dscalar.nii \\
   --grid 1x3 --views left_lateral,left_medial,dorsal \\
   --crop content -o fslr.png""", ["fslr"]),
 
-    ("inputs", "One value per atlas region (Desikan-Killiany table)", "bash", """\
+    ("inputs", "One value per Desikan-Killiany region", "bash", """\
 comicbrain render \\
   --parcel-values default_network_dk68.csv \\
   --parcel-atlas dk68 --cmap viridis --no-edges \\
@@ -80,13 +82,13 @@ comicbrain render \\
   --grid 1x3 --views left_lateral,left_medial,dorsal \\
   --crop content -o parcels.png""", ["parcels"]),
 
-    ("inputs", "1,000 cortical parcels and 14 subcortical structures", "bash", """\
+    ("inputs", "1,000 cortical and 14 subcortical regions", "bash", """\
 comicbrain render \\
   --parcel-values faces_schaefer1000_aseg.csv \\
   --parcel-atlas schaefer1000_7 \\
   --cmap Purples --threshold 2 --clim 2,12 \\
   --surface-base '#eeeeee' --border-w 1 \\
-  --grid 1x2 --views cortex_subcort_l,cortex_subcort_rm \\
+  --grid 1x3 --views cortex_subcort_l,cortex_subcort_rm,ventral \\
   --crop content -o model.png""", ["model"]),
 
     ("display", "A volume projected onto the cortical surface", "bash", """\
@@ -174,30 +176,34 @@ fig = gb.render(
 fig.save("array.png")""", ["array"]),
 ]
 
-CSS = """
+CSS = font_css() + """
 @page { margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #fff; }
-body { width: 180mm; padding: 2mm; color: #111;
-       font-family: Inter, "Helvetica Neue", Helvetica, Arial, "DejaVu Sans", sans-serif; }
-.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5mm; row-gap: 4.5mm; }
-.panel { display: flex; flex-direction: column; min-width: 0; break-inside: avoid; }
-.head { display: flex; align-items: baseline; gap: 1.6mm; margin-bottom: 1mm; }
-.letter { font-weight: 700; font-size: 9pt; }
-.title { font-size: 7.2pt; font-weight: 600; }
-.lang { margin-left: auto; font-size: 5.6pt; letter-spacing: .04em; text-transform: uppercase; color: #666; }
-pre { margin: 0; padding: 1.5mm 1.8mm; background: #f4f4f1; border-left: .5mm solid #8a8a84;
-      font: 5.7pt/1.38 "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace;
-      white-space: pre; overflow: hidden; }
+body { width: 180mm; padding: 2mm; color: #111; font-family: __SERIF__;
+       font-kerning: normal; text-rendering: geometricPrecision; }
+/* Each panel spans three rows of the page grid (title, code, images), so in each row the two
+   titles, the two code boxes and the two image blocks share a height: the images of both panels
+   start just below code boxes of equal height. */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 5mm; row-gap: 0; }
+.panel { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; min-width: 0;
+         break-inside: avoid; padding-bottom: 4.5mm; }
+.panel:nth-last-child(-n+2) { padding-bottom: 0; }
+.head { display: flex; align-items: baseline; gap: 1.8mm; margin-bottom: 1.1mm; }
+.letter { font-weight: 700; font-size: 10pt; }
+.title { font-size: 8.4pt; font-weight: 700; }
+.lang { margin-left: auto; font-size: 6.6pt; font-style: italic; color: #555; }
+pre { margin: 0; padding: 1.5mm 1.8mm; background: #f5f5f2; border-left: .5mm solid #8a8a84;
+      font: 6.5pt/1.36 __MONO__; white-space: pre; overflow: hidden; }
 .k { color: #8a3b00; }            /* flags and keywords */
 .s { color: #0b5d2a; }            /* strings */
-.c { color: #1d4f91; font-weight: 600; }   /* the command / the comicbrain calls */
-.out { margin-top: auto; padding-top: 1.2mm; display: flex; flex-direction: column; align-items: center; }
+.c { color: #1d4f91; font-weight: 700; }   /* the command / the comicbrain calls */
+.out { padding-top: 1.2mm; display: flex; flex-direction: column; align-items: center; }
 .out img.brain { width: 100%; height: auto; display: block; }
 .out img.bar { width: 32mm; height: auto; margin-top: .4mm; }
 .shot + .shot { margin-top: 1.5mm; }
 .shot { width: 100%; display: flex; flex-direction: column; align-items: center; }
-"""
+""".replace("__SERIF__", SERIF).replace("__MONO__", MONO)
 
 
 def highlight(code, language):
@@ -258,6 +264,7 @@ def export(page_html, out_dir, stem, scale):
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 700, "height": 900}, device_scale_factor=scale)
         page.set_content(page_html, wait_until="load")
+        page.evaluate("document.fonts.ready")
         box = page.evaluate("(() => { const r = document.body.getBoundingClientRect(); return [r.width, r.height]; })()")
         overflow = page.evaluate(
             "[...document.querySelectorAll('pre')].filter((e) => e.scrollWidth > e.clientWidth + 1).length")

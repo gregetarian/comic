@@ -13,14 +13,15 @@ import { normalize, sub } from '../core/units.js?v=depth-auto-v3';
 import { cameraBasis } from '../core/cameras.js?v=depth-auto-v3';
 import { visible } from '../core/visibility.js?v=depth-auto-v3';
 import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=clim-v1';
-import { overlayStyle } from '../core/config-schema.js?v=sheet-v1';
+import { overlayStyle } from '../core/config-schema.js?v=peak-v1';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
-import { subcortexColors } from '../core/subcortex-colors.js?v=clim-v1';
+import { subcortexColors } from '../core/subcortex-colors.js?v=peak-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=clim-v1';
-import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=clim-v1';
-import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=clim-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR } from './passes.js?v=clim-v1';
+import { peakMarchParams } from '../core/peak.js?v=peak-v1';
+import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=peak-v1';
+import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=peak-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=peak-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
@@ -135,6 +136,50 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         applyVoxelAlpha(mat, os.opacity ?? 1);
         voxelMats.push(mat);
         surfaceMats.push(makeSurfaceMaterial({}, u));   // variant:'surface' meshes (M8) share the uniforms
+    }
+
+    // --- value volumes for 'peak' colouring (style.voxel.colorBy) ---
+    // One 3D texture per NIfTI overlay, from the same cropped, thresholded volume the cut face
+    // samples (R = value, G = cluster size), plus its world→voxel map and march parameters
+    // (core/peak.js). recolor() switches the mode and sets the colour lookup per overlay.
+    const peakTextures = [], peakLuts = new Array(N).fill(null);
+    for (let i = 0; i < N; i++) {
+        const vol = cutVolumes[i];
+        if (!vol || !vol.data || !vol.dims || !vol.affine) { peakTextures.push(null); continue; }
+        const tex = new THREE.Data3DTexture(vol.data, vol.dims[0], vol.dims[1], vol.dims[2]);
+        tex.format = (vol.channels || 2) > 1 ? THREE.RGFormat : THREE.RedFormat;
+        tex.type = THREE.FloatType;
+        tex.minFilter = tex.magFilter = THREE.LinearFilter;
+        tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping;
+        tex.unpackAlignment = 1;
+        tex.needsUpdate = true;
+        peakTextures.push(tex);
+        const a = vol.affine, u = uniforms[i];
+        const { step, grace, maxSteps } = peakMarchParams(a, vol.dims);
+        u.uPeakTex.value = tex;
+        u.uPeakInv.value.set(...a[0], ...a[1], ...a[2], ...a[3]).invert();
+        u.uPeakDims.value.set(vol.dims[0], vol.dims[1], vol.dims[2]);
+        u.uPeakStep.value = step;
+        u.uPeakGrace.value = grace;
+        u.uPeakMaxSteps.value = maxSteps;
+        u.uPeakHasCluster.value = (vol.channels || 2) > 1 ? 1 : 0;
+    }
+    /** The overlay's colormap as a 1-D float texture of display-space (sRGB) entries; the
+     *  shader interpolates them and converts to linear, as sampleLUT + srgbToLinear do. */
+    function setPeakLut(i, cmap) {
+        if (peakLuts[i]?.cmap === cmap) return;
+        peakLuts[i]?.tex.dispose();
+        const px = new Float32Array(cmap.n * 4);
+        for (let k = 0; k < cmap.n; k++) {
+            px[4 * k] = cmap.lut[3 * k]; px[4 * k + 1] = cmap.lut[3 * k + 1]; px[4 * k + 2] = cmap.lut[3 * k + 2]; px[4 * k + 3] = 1;
+        }
+        const tex = new THREE.DataTexture(px, cmap.n, 1, THREE.RGBAFormat, THREE.FloatType);
+        tex.minFilter = tex.magFilter = THREE.LinearFilter;
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        peakLuts[i] = { cmap, tex };
+        uniforms[i].uPeakLut.value = tex;
+        uniforms[i].uPeakLutN.value = cmap.n;
     }
 
     function resolvedCutOverlaySpecs() {
@@ -335,6 +380,17 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             const mAbs = deriveMaxAbs(os.clim, overlays[i].maxAbsValue ?? 1.0);   // clim pins the scale
             if (uniforms[i]) uniforms[i].uMaxAbs.value = mAbs;                    // keep the uniform in sync (live clim)
             const climRange = Array.isArray(os.clim) ? os.clim : null;           // explicit [vmin,vmax] → linear map
+            const u = uniforms[i];
+            const peak = !!u && !categorical && !!cmap && !!peakTextures[i] && os.colorBy !== 'surface';
+            if (u) u.uPeakOn.value = peak ? 1 : 0;
+            if (peak) {                     // the same mapping colorizeValues applies, done per fragment
+                setPeakLut(i, cmap);
+                u.uPeakMode.value = mode === 'diverging' ? 1 : 0;
+                u.uPeakGamma.value = os.gamma ?? 0.5;
+                u.uPeakHalf.value = divergingMapOnPositive ? 1 : (divergingMapOnNegative ? -1 : 0);
+                u.uPeakUseClim.value = climRange ? 1 : 0;
+                if (climRange) { u.uPeakClimLo.value = climRange[0]; u.uPeakClimHi.value = climRange[1]; }
+            }
             for (const tm of sceneModel.meshes) {
                 if (tm.meta.role !== 'voxel' || (tm.meta.overlay ?? 0) !== i || !tm.values) continue;
                 const lin = categorical
@@ -491,8 +547,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     const maxCellW = width, maxCellH = height;          // outline-pass targets track the VIEWPORT
     // The cortex lines are strokes along the folds and the silhouette (passes.js, "Stroked
     // outlines"), so each is drawn at full width and strength, a narrow sulcus included.
+    // A cortex line is drawn over every blob except one that really lies in front of it (see
+    // CORTEX_LINE_VOXEL_TOL): a blob in the cortex, or seen through the glass, never hides it.
     const cortexOutline = new OutlinePass(renderer, scene, maxCellW, maxCellH, {
-        marks: 'fold',
+        marks: 'fold', voxelTol: CORTEX_LINE_VOXEL_TOL,
         layer: 0, color: config.style.outline.color, width: config.style.outline.width, threshold: config.style.outline.threshold,
     });
     // Subcortex outline — its OWN pass on ANATOMY_LAYER so its width is independent of the cortex
@@ -883,8 +941,12 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 const showsVoxels = (def.content?.roles || []).includes('voxel');
                 anatomyCap.setOverlayVisibility((i) => showsVoxels && !config.style.overlays?.[i]?.hidden);
             }
-            if (def.anatomyOpacity != null) { anatomyMat.opacity = def.anatomyOpacity; anatomyMat.transparent = def.anatomyOpacity < 1; }
-            else { anatomyMat.opacity = config.style.anatomy.opacity; anatomyMat.transparent = anatomyMat.opacity < 1; }
+            // The glass anatomy shader computes its own fresnel alpha, so it always blends. Drawn as
+            // an opaque solid (as it once was whenever its opacity was 1) it wrote depth before the
+            // voxels and hid every statistical blob inside the subcortex; anatomyStyle 'opaque' is
+            // the occluding option. opacity is kept on the material for older configs.
+            anatomyMat.opacity = def.anatomyOpacity ?? config.style.anatomy.opacity;
+            anatomyMat.transparent = true;
             // Per-panel subcortical style: opaque shell (occludes cortex lines + overlays
             // behind it; its own voxels still show) vs the default glass. Reset EVERY panel
             // (anatomy meshes are shared) so an opaque panel doesn't bleed into the next.
@@ -997,7 +1059,6 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uClipApply.value = clip ? 1.0 : 0.0;
                 ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
-                ou.uClipOverlapMode.value = trueDepthLines ? 0.0 : 1.0;
                 ou.uBgMode.value = op.foldBgMode;
                 cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
 
@@ -1027,7 +1088,6 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uClipApply.value = clip ? 1.0 : 0.0;
                 ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
-                ou.uClipOverlapMode.value = trueDepthLines ? 0.0 : 1.0;
                 ou.uBgMode.value = 2.0;
                 cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
 
@@ -1220,6 +1280,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     function dispose() {
         glassMat.dispose(); cortexFrontDepthMat.dispose(); anatomyMat.dispose(); anatomyOpaqueMat.dispose(); anatomyValueMat.dispose(); anatomyClipDepthMat.dispose();
         for (const m of voxelMats) m.dispose();
+        for (const t of peakTextures) t?.dispose();
+        for (const l of peakLuts) l?.tex.dispose();
         cortexOutline.dispose();
         anatomyOutline.dispose();
         anatomyDepthMat.dispose();

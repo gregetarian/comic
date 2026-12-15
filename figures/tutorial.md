@@ -35,7 +35,7 @@ comicbrain render --surface-map \
   --crop content -o fsaverage.png
 ```
 
-### (D) An HCP fs_LR 32k map (CIFTI) on its native mesh
+### (D) A CIFTI map on its native fs_LR 32k mesh
 
 ```bash
 comicbrain render language.dscalar.nii \
@@ -46,7 +46,7 @@ comicbrain render language.dscalar.nii \
   --crop content -o fslr.png
 ```
 
-### (E) One value per atlas region (Desikan-Killiany table)
+### (E) One value per Desikan-Killiany region
 
 ```bash
 comicbrain render \
@@ -57,7 +57,7 @@ comicbrain render \
   --crop content -o parcels.png
 ```
 
-### (F) 1,000 cortical parcels and 14 subcortical structures
+### (F) 1,000 cortical and 14 subcortical regions
 
 ```bash
 comicbrain render \
@@ -65,7 +65,7 @@ comicbrain render \
   --parcel-atlas schaefer1000_7 \
   --cmap Purples --threshold 2 --clim 2,12 \
   --surface-base '#eeeeee' --border-w 1 \
-  --grid 1x2 --views cortex_subcort_l,cortex_subcort_rm \
+  --grid 1x3 --views cortex_subcort_l,cortex_subcort_rm,ventral \
   --crop content -o model.png
 ```
 

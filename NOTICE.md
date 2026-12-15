@@ -107,8 +107,10 @@ licence.
 ### Computer Modern Unicode
 
 `comicbrain/web/vendor/cm-fonts/cmunrm.woff` is the CMU Serif Roman web font obtained from
-`aaaakshat/cm-web-fonts`. Computer Modern Unicode is distributed under the SIL Open Font
-License 1.1.
+`aaaakshat/cm-web-fonts`. The example figure scripts also use four unmodified faces from the same
+source in `examples/fonts/` (CMU Serif Bold and Italic, CMU Typewriter Text and its bold), with
+the licence text in `examples/fonts/OFL.txt`. Computer Modern Unicode is distributed under the
+SIL Open Font License 1.1.
 
 - Source: [aaaakshat/cm-web-fonts](https://github.com/aaaakshat/cm-web-fonts)
 - Upstream project: [Computer Modern Unicode](https://cm-unicode.sourceforge.io/)

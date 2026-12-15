@@ -27,13 +27,23 @@
  * makes the clip test read the empty background as a surface sitting in front.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=clim-v1';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=peak-v1';
 
 /** Clear colour for every depth target: red = (R 1, G 0) = "far, no coverage".
  *  A colour primary is a fixed point of the sRGB transfer function, so it survives
  *  whichever colour space three.js picks for the clear regardless of render target. */
 export const DEPTH_CLEAR = new THREE.Color(1, 0, 0);
 const _prevClear = new THREE.Color();   // scratch for save/restore around a depth-target clear
+
+/** How much nearer (view depth / 500, so 1 = 500 mm) another surface must be to hide a line: 0.4 mm,
+ *  rounding only. Hard occluders (negative clip depth) always use it. */
+export const LINE_DEPTH_TOL = 0.0008;
+/** The same for a statistical blob in front of a CORTEX line: 3 mm, about the thickness of the
+ *  cortical ribbon. A smoothed map's threshold surface reaches a millimetre or two out of the grey
+ *  matter it lies in, and the template surface and the volume never agree to the millimetre, so with
+ *  the 0.4 mm rule a blob in the cortex itself broke the lines over it. A blob that really lies in
+ *  front of the cortex (outside the brain, or in front of a cut-away surface) still hides them. */
+export const CORTEX_LINE_VOXEL_TOL = 0.006;
 
 const screenQuadVert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`;
 
@@ -93,7 +103,7 @@ void main(){ if (gbSliceDiscard(vWorldPos)) discard; gl_FragColor = vec4(-vDepth
 const outlineFrag = `
 uniform sampler2D tDepth; uniform vec2 uPanelPx; uniform float uLineWidth, uThreshold, uOpacity; uniform vec3 uColor;
 uniform float uVeilApply, uNearZ, uFarZ, uVeilStrength, uVeilK; uniform vec3 uVeilColor;
-uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uClipOverlapMode, uBgMode;
+uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uVoxelTol, uBgMode;
 varying vec2 vUv;
 void main(){
     // Taps half the line width away, in panel pixels: a pixel nearer than that to a depth step
@@ -126,29 +136,18 @@ void main(){
     // sample, the line passes UNDER the voxel. uOverVoxelAlpha scales the stroke there:
     // 0 = fully occluded (the voxel hides the line), 1 = drawn at full strength on top,
     // and values in between draw a semi-transparent stroke that blends with the voxel colour
-    // (so the buried line reads as a muted/greyed version of the blob it crosses).
+    // (so the buried line reads as a muted/greyed version of the blob it crosses). A voxel
+    // behind the surface (a blob seen through the glass cortex) leaves the line alone: the line
+    // lies on the surface in front of it. "In front" means nearer by more than uVoxelTol
+    // (LINE_DEPTH_TOL, or CORTEX_LINE_VOXEL_TOL for the cortex lines). Negative depth is a HARD
+    // anatomical/MRI occluder, which hides a line behind it completely.
     if (uClipApply > 0.5 && s > 0.0) {
         float surfNear = min(min(min(c,l),min(r,u)),d);   // closest surface sample (depth/500)
         vec4 clipSample = texture2D(uClipDepth, vUv);
-        float rawClip = clipSample.r;
-        float vd = abs(rawClip);
-        if (clipSample.g > 0.5 && vd < 0.999) {
-            // Negative depth is a HARD anatomical/MRI occluder: it only hides the line when
-            // that surface is actually nearer than the cortex sample. Statistical voxels are
-            // different: the vox-alpha control is a screen-overlap control, so a voxel visible
-            // through the glass cortex should attenuate the cortex line even when it sits behind
-            // the front cortical sheet. Keep the old depth-only rule for voxel-edge passes.
-            // A painted surface sheet (B = 1) lies ON the cortex, so its folds are the cortex's own
-            // folds: ink drawn over paint. It takes the depth-only rule, which keeps a line on the
-            // sheet and still hides one genuinely behind it.
-            if (rawClip < 0.0) {
-                if (vd < surfNear - 0.0008) s = 0.0;
-            } else if (uClipOverlapMode > 0.5 && clipSample.b < 0.5) {
-                s *= uOverVoxelAlpha;
-            } else if (vd < surfNear - 0.0008) {
-                s *= uOverVoxelAlpha;
-            }
-        }
+        float vd = abs(clipSample.r);
+        bool hard = clipSample.r < 0.0;
+        if (clipSample.g > 0.5 && vd < 0.999 && vd < surfNear - (hard ? ${LINE_DEPTH_TOL} : uVoxelTol))
+            s *= hard ? 0.0 : uOverVoxelAlpha;
     }
     vec3 col = uColor;
     // Voxel edges fade with the same depth veil as the voxels (scales with the
@@ -364,11 +363,12 @@ void main(){
 }
 
 // The stroke pass. The depth test is outlineFrag's (see there): a stroke under a nearer voxel is
-// hidden or scaled by uOverVoxelAlpha, and one under a hard occluder is hidden.
+// hidden or scaled by uOverVoxelAlpha, one under a hard occluder is hidden, and one in front of a
+// voxel (a cortex line over a blob seen through the glass) is drawn in full.
 const strokeFrag = `
 uniform sampler2D tDepth, tMarks; uniform vec2 uPanelPx; uniform vec4 uPanelRect;
 uniform float uLineWidth, uOpacity; uniform vec3 uColor;
-uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uClipOverlapMode, uBgMode;
+uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uVoxelTol, uBgMode;
 varying vec2 vUv;
 ${AT}
 ${MARK_CODE}
@@ -409,17 +409,10 @@ void main(){
         float near = 1.0;
         for (int i = 0; i < 5; i++) if (tap[i].g > 0.5) near = min(near, tap[i].r);
         vec4 clipSample = texture2D(uClipDepth, vUv);
-        float rawClip = clipSample.r;
-        float vd = abs(rawClip);
-        if (clipSample.g > 0.5 && vd < 0.999) {
-            if (rawClip < 0.0) {
-                if (vd < near - 0.0008) s = 0.0;
-            } else if (uClipOverlapMode > 0.5 && clipSample.b < 0.5) {
-                s *= uOverVoxelAlpha;
-            } else if (vd < near - 0.0008) {
-                s *= uOverVoxelAlpha;
-            }
-        }
+        float vd = abs(clipSample.r);
+        bool hard = clipSample.r < 0.0;
+        if (clipSample.g > 0.5 && vd < 0.999 && vd < near - (hard ? ${LINE_DEPTH_TOL} : uVoxelTol))
+            s *= hard ? 0.0 : uOverVoxelAlpha;
     }
     gl_FragColor = vec4(uColor, s*uOpacity);
 }`;
@@ -637,9 +630,9 @@ export class OutlinePass {
                 // Stroke strength where a voxel is in front of this line. 0 = occluded (default,
                 // so the voxel-edge passes keep their old behaviour); the cortex outline sets it.
                 uOverVoxelAlpha: { value: 0.0 },
-                // Cortex lines use screen-space voxel overlap; voxel/subcortex edge passes keep
-                // depth-only clipping so they do not suppress themselves.
-                uClipOverlapMode: { value: 0.0 },
+                // How much nearer a (non-hard) clip surface must be to count as in front of the
+                // line: LINE_DEPTH_TOL, or opts.voxelTol (the cortex lines: CORTEX_LINE_VOXEL_TOL).
+                uVoxelTol: { value: opts.voxelTol ?? LINE_DEPTH_TOL },
                 // 0 = draw silhouette + interior folds together (historical default), 1 = interior
                 // only, 2 = silhouette only. Set per frame by the engine.
                 uBgMode: { value: opts.bgMode ?? 0.0 },

@@ -1,0 +1,262 @@
+{
+  "layout": {
+    "mode": "free",
+    "canvas": {
+      "w": 2400,
+      "h": 1500,
+      "bgAlpha": 1
+    },
+    "panels": [
+      {
+        "id": "p0",
+        "title": "Left lateral",
+        "camera": {
+          "plane": "left_lateral"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "lh",
+          "anatomyHemisphere": "rh",
+          "categories": null,
+          "anatomyCategories": [
+            "subcort_r",
+            "cereb_r",
+            "brainstem"
+          ],
+          "voxelCategories": [
+            "lh_cortex",
+            "subcort_r",
+            "cereb_r",
+            "brainstem"
+          ],
+          "anatomyStyle": "opaque"
+        },
+        "place": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 0
+        }
+      },
+      {
+        "id": "p1",
+        "title": "Left medial",
+        "camera": {
+          "plane": "left_medial"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "lh",
+          "anatomyHemisphere": "rh",
+          "categories": null,
+          "anatomyCategories": [
+            "subcort_r",
+            "cereb_r",
+            "brainstem"
+          ],
+          "voxelCategories": [
+            "lh_cortex",
+            "subcort_r",
+            "cereb_r",
+            "brainstem"
+          ],
+          "anatomyStyle": "opaque"
+        },
+        "place": {
+          "x": 0.0,
+          "y": 0.5,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 1
+        }
+      },
+      {
+        "id": "p2",
+        "title": "Dorsal",
+        "camera": {
+          "plane": "dorsal"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "both"
+        },
+        "place": {
+          "x": 0.31,
+          "y": 0.0,
+          "w": 0.38,
+          "h": 1.0,
+          "z": 2
+        }
+      },
+      {
+        "id": "p3",
+        "title": "Right lateral",
+        "camera": {
+          "plane": "right_lateral"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "rh",
+          "anatomyHemisphere": "lh",
+          "categories": null,
+          "anatomyCategories": [
+            "subcort_l",
+            "cereb_l",
+            "brainstem"
+          ],
+          "voxelCategories": [
+            "rh_cortex",
+            "subcort_l",
+            "cereb_l",
+            "brainstem"
+          ],
+          "anatomyStyle": "opaque"
+        },
+        "place": {
+          "x": 0.69,
+          "y": 0.0,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 3
+        }
+      },
+      {
+        "id": "p4",
+        "title": "Right medial",
+        "camera": {
+          "plane": "right_medial"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "rh",
+          "anatomyHemisphere": "lh",
+          "categories": null,
+          "anatomyCategories": [
+            "subcort_l",
+            "cereb_l",
+            "brainstem"
+          ],
+          "voxelCategories": [
+            "rh_cortex",
+            "subcort_l",
+            "cereb_l",
+            "brainstem"
+          ],
+          "anatomyStyle": "opaque"
+        },
+        "place": {
+          "x": 0.69,
+          "y": 0.5,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 4
+        }
+      }
+    ]
+  },
+  "style": {
+    "threshold": 2.3,
+    "positiveOnly": true,
+    "gamma": 0.5,
+    "voxel": {
+      "representation": "smooth",
+      "clusterMin": 0,
+      "edges": {
+        "enabled": true,
+        "mode": "outer",
+        "width": 1.6,
+        "opacity": 1
+      }
+    },
+    "glass": {
+      "maxOpacity": 1,
+      "minOpacity": 0
+    },
+    "overlays": [
+      {
+        "colormap": "Purples",
+        "clim": [
+          0,
+          21
+        ]
+      },
+      {
+        "colormap": "Reds",
+        "clim": [
+          0,
+          9.5
+        ]
+      },
+      {
+        "colormap": "Greens",
+        "clim": [
+          0,
+          12
+        ]
+      },
+      {
+        "colormap": "YlGnBu",
+        "clim": [
+          0,
+          16
+        ]
+      }
+    ]
+  },
+  "render": {
+    "width": 2400,
+    "height": 1500,
+    "background": "#ffffff",
+    "colorbar": false
+  },
+  "inputs": [
+    {
+      "slot": 1,
+      "type": "volume",
+      "name": "faces_positive.nii.gz",
+      "label": "Faces",
+      "processingThreshold": 2.3
+    },
+    {
+      "slot": 2,
+      "type": "volume",
+      "name": "addiction_positive.nii.gz",
+      "label": "Addiction",
+      "processingThreshold": 2.3
+    },
+    {
+      "slot": 3,
+      "type": "volume",
+      "name": "default_network_positive.nii.gz",
+      "label": "Default network",
+      "processingThreshold": 2.3
+    },
+    {
+      "slot": 4,
+      "type": "volume",
+      "name": "language_positive.nii.gz",
+      "label": "Language",
+      "processingThreshold": 2.3
+    }
+  ]
+}

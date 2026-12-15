@@ -9,9 +9,9 @@
  *    Pyodide pipeline and rebuilds the engine in-place) instead of POSTing + reloading.
  */
 import { resolveColormap } from '../core/colormap.js?v=depth-auto-v3';
-import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=sheet-v1';
+import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=peak-v1';
 import { createCmapPicker } from './cmap-picker.js?v=depth-auto-v3';
-import { PRESET_LABELS } from '../core/presets.js?v=sheet-v1';
+import { PRESET_LABELS } from '../core/presets.js?v=peak-v1';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
 const $ = (id) => document.getElementById(id);
@@ -62,8 +62,8 @@ const TIPS = {
     'c-cortex': 'Cortex glass opacity. 0 = invisible (only the outline shows).',
     'c-outline-thresh': 'Surface-line density — higher hides shallower folds (fewer lines).',
     'c-outline-width': 'Surface (cortex outline) line thickness.',
-    'c-outline-overvox': 'Cortex-line strength where a statistical blob overlaps it. This affects alpha-mix line order only: 0 hides the buried cortex line, 1 draws it fully, and intermediate values blend it with the blob. True-depth line order ignores this slider and gives the pixel to the nearer surface.',
-    'c-voxel-line-mode': 'Controls line ownership only; it does not hide blob fills. Alpha mix uses the vox α slider where cortex lines cross blobs. True depth shows the line belonging to whichever surface is physically nearer — a blob edge in front or a cortex line in front.',
+    'c-outline-overvox': 'Cortex-line strength where a statistical blob lies in front of the line; a blob behind the cortex never hides its lines. This affects alpha-mix line order only: 0 hides the buried cortex line, 1 draws it fully, and intermediate values blend it with the blob. True-depth line order ignores this slider and gives the pixel to the nearer surface.',
+    'c-voxel-line-mode': 'Controls line ownership only; it does not hide blob fills. In both modes a cortex line is drawn over a blob behind it. Alpha mix uses the vox α slider where a blob lies in front of a cortex line. True depth gives each pixel to the line of the nearer surface, so a blob edge behind the cortex is hidden too.',
     'c-directional': 'Directional (headlight) intensity — global.',
     'c-ambient': 'Ambient light intensity — global.',
     'c-line-color': 'Colour of the cortical fold (sulcal/gyral) lines.',
@@ -263,6 +263,16 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
                 } else { set({ voxel: { representation: repSel.value } }); engine.applyStyle(); engine.recolor(); }
             });
             g.append(repSel, subcortWrap);
+            if (!categorical) {
+                const colorBy = document.createElement('select'); colorBy.className = 'btn color-by';
+                for (const [value, label] of [['peak', 'colour: peak'], ['surface', 'colour: surface']]) {
+                    const o = document.createElement('option'); o.value = value; o.textContent = label; colorBy.append(o);
+                }
+                colorBy.value = os.colorBy || 'peak';
+                colorBy.addEventListener('change', () => { set({ voxel: { colorBy: colorBy.value } }); engine.recolor(); });
+                g.append(colorBy);
+                infoIcon(colorBy, 'Which value colours a blob. Peak (default): the strongest value along the line of sight through that blob, as a glass-brain projection shows it, so each blob reaches its core colour. Surface: the value where the blob surface sits, which is close to the threshold at the blob edge.');
+            }
             infoIcon(repSel, categorical
                 ? 'Atlas representation: exact blocky label voxels or a display-smoothed parcel surface. Surface projection is disabled because interpolating categorical region IDs onto cortex would be invalid.'
                 : 'Voxel representation: blocky, smooth (marching cubes), or surface (project onto the cortex — keeps the glass-brain look).');

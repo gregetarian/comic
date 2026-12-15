@@ -5,7 +5,7 @@
  *   → sRGB→linear albedo → ×emissive + glint → linear→sRGB.
  */
 import { resolveColormap, sampleLUT, categoricalColor, srgbToLinear, linearToSrgb, valueToT, clamp01, deriveMaxAbs, colorbarScale } from '../core/colormap.js?v=clim-v1';
-import { overlayStyle } from '../core/config-schema.js?v=sheet-v1';
+import { overlayStyle } from '../core/config-schema.js?v=peak-v1';
 
 // View-space half-vector z for a front-facing swatch (matches the shader glint).
 const GLINT_NDOTH = 2.0 / Math.hypot(-0.3, 0.4, 2.0);
@@ -122,7 +122,7 @@ export function colorbarSVGs(config, metas = [], colormaps) {
         const units = model.units ? `<text x="${pad + width / 2}" y="${nameH + barH + tickH + fontSize}" font-size="${fontSize}" font-family="${font}" text-anchor="middle" fill="#555">${xml(model.units)}</text>` : '';
         return `<svg xmlns="http://www.w3.org/2000/svg" width="${width + pad * 2}" height="${height}" viewBox="0 0 ${width + pad * 2} ${height}">`
             + `<defs><linearGradient id="cb${i}" color-interpolation="sRGB">${stops.join('')}</linearGradient></defs>`
-            + `<text x="${pad}" y="${nameH - 4}" font-size="${nameSize}" font-family="sans-serif" fill="#555">${xml(model.name)}</text>`
+            + `<text x="${pad}" y="${nameH - 4}" font-size="${nameSize}" font-family="${font}" fill="#555">${xml(model.name)}</text>`
             + `<rect x="${pad}" y="${nameH}" width="${width}" height="${barH}" fill="url(#cb${i})" stroke="#d0d0d0"/>${ticks}${units}</svg>`;
     });
 }
@@ -151,6 +151,8 @@ export function createColorbar(container, { engine, config, colormaps, onHide })
             nm.className = 'cbar-name'; nm.style.width = cbW + 'px';
             // Sized with the tick labels: a fixed 9 px name was half their size in a CLI render.
             if (config.render?.colorbarFontSize != null) nm.style.fontSize = config.render.colorbarFontSize + 'px';
+            // Set in the same face as the ticks (Computer Modern by default), not the page's sans-serif.
+            if (config.render?.colorbarFont) nm.style.fontFamily = config.render.colorbarFont;
             nm.textContent = ov.name || ('overlay ' + (i + 1));
             row.appendChild(nm);
         }

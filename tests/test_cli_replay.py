@@ -150,3 +150,20 @@ def test_invalid_requests_fail_before_loading_files(command, capsys, flags, mess
     with pytest.raises(SystemExit) as err:
         run(flags)
     assert err.value.code == 2 and message in capsys.readouterr().err
+
+
+def test_color_by_flag_sets_the_blob_colouring_and_overrides_a_saved_one(command):
+    run, spec = command
+    doc = copy.deepcopy(spec)
+    doc['style']['overlays'][0]['voxel'] = {'colorBy': 'peak'}
+    result = run(['--color-by', 'surface'], document=doc)
+    assert result['style']['voxel']['colorBy'] == 'surface'
+    assert 'colorBy' not in result['style']['overlays'][0]['voxel']
+    assert 'colorBy' not in run()['style'].get('voxel', {})    # absent flag: the saved style wins
+
+
+def test_render_timeout_grows_with_the_pixel_count():
+    from comicbrain.render import BASE_TIMEOUT_MS, render_timeout_ms
+    assert render_timeout_ms(1600, 1000, 2) == BASE_TIMEOUT_MS          # the default figure
+    assert render_timeout_ms(600, 400, 1) == BASE_TIMEOUT_MS            # never shorter
+    assert render_timeout_ms(2400, 1500, 2) == int(2.25 * BASE_TIMEOUT_MS)

@@ -21,6 +21,11 @@ Each loaded map gets its own controls for representation, colourmap, threshold, 
 extent, colour limits, transparency and edges. Several overlays can be shown together.
 The upper overlay row takes priority where opaque geometry overlaps.
 
+Volume blobs are coloured by their peak along the line of sight (**colour: peak**, the
+default), so a blob's core shows its strongest value, as in a glass-brain projection.
+**colour: surface** colours each point by the value at the blob's edge, which is paler.
+The CLI equivalent is `--color-by peak` or `--color-by surface`.
+
 The Free Canvas layout allows panels to be moved, resized, overlapped, rotated and cut.
 Cuts can be planar, spherical or cubic. **Cut MRI** displays the bundled 1-mm template
 anatomy on a plane, while **Cut map** samples values from the original statistical grid.

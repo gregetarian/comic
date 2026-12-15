@@ -122,6 +122,19 @@ def load_spec(path):
     return layout, doc.get("style", {}), doc.get("render", {})
 
 
+# Milliseconds one render attempt may wait for the page to finish drawing, for a figure of up to
+# DEFAULT_PIXELS output pixels (1600 x 1000 at scale 2). Headless Chromium draws in software, on one
+# thread, and its time grows with the pixel count (the line passes work per output pixel): a
+# 2400 x 1500 canvas at scale 2 with four overlays took 140 s. Larger figures get proportionally longer.
+BASE_TIMEOUT_MS = 120000
+DEFAULT_PIXELS = 1600 * 1000 * 2 * 2
+
+
+def render_timeout_ms(width, height, scale):
+    """The default wait for one render attempt of a width x height canvas at `scale`."""
+    return int(BASE_TIMEOUT_MS * max(1.0, width * height * scale * scale / DEFAULT_PIXELS))
+
+
 # --- background static server --------------------------------------------
 def _serve_dir(directory, port=0):
     directory = str(Path(directory).resolve())
@@ -336,13 +349,16 @@ class RenderSession:
     def render(self, nifti=None, out_png=None, *, layout, style=None, threshold=2.3, cmap="auto",
                width=1600, height=1000, scale=2, include_subcortical=True,
                background="#ffffff", background_alpha=1.0, colorbar=True, colorbar_font=None,
-               colorbar_fontsize=None, crop="none", names=None, timeout_ms=90000, return_bytes=False,
+               colorbar_fontsize=None, crop="none", names=None, timeout_ms=None, return_bytes=False,
                classify=True, surface_maps=None, input_maps=None, render_options=None, colorbar_svg=False):
         """Render one figure. Writes <out_png> (+ <out_png>_colorbars) when out_png is given;
         returns its Path. With return_bytes=True returns (brain_png_bytes, colorbar_png_bytes|None)
         — the inline-display path. `nifti` is one path or a list (one overlay each); `surface_maps`
         is an optional list of {lh, rh, name?} native fsaverage surface overlays. classify=False
-        is the no-template / volume-only path (no anatomical shell)."""
+        is the no-template / volume-only path (no anatomical shell). timeout_ms bounds each of the
+        three attempts (default: render_timeout_ms)."""
+        if timeout_ms is None:
+            timeout_ms = render_timeout_ms(width, height, scale)
         if names is None and style and isinstance(style.get("overlays"), list):
             names = [(o or {}).get("name") for o in style["overlays"]] or None
         from .inputs import input_descriptors
@@ -373,7 +389,7 @@ class RenderSession:
                         raise RuntimeError(f"viewer error: {err}")
                     if colorbar_svg:
                         svg_bars = page.evaluate("""async () => {
-                            const {colorbarSVGs} = await import('./controls/colorbar.js?v=clim-v1');
+                            const {colorbarSVGs} = await import('./controls/colorbar.js?v=peak-v1');
                             const e = window.__engine();
                             return colorbarSVGs(e.config, e.overlays, e.colormaps);
                         }""")
@@ -431,11 +447,13 @@ class RenderSession:
     def orbit(self, nifti, *, layout, yaws, style=None, threshold=2.3, cmap="auto",
               width=1600, height=1000, scale=2, include_subcortical=True,
               background="#ffffff", background_alpha=1.0, classify=True, names=None,
-              crop="none", timeout_ms=90000):
+              crop="none", timeout_ms=None):
         """Turntable: load the page ONCE, then spin the camera to each yaw via window.__GB_orbit and
         screenshot — no per-frame page reload / re-mesh / re-serve (so all frames are fast and a
         single WebGL context is used, sidestepping the multi-page software-GL slowdown). Returns a
         list of PNG bytes, one per yaw. colorbar is always off (a turntable shows brains only)."""
+        if timeout_ms is None:
+            timeout_ms = render_timeout_ms(width, height, scale)
         if names is None and style and isinstance(style.get("overlays"), list):
             names = [(o or {}).get("name") for o in style["overlays"]] or None
         out_dir = prepare_render_dir(nifti, threshold, include_subcortical, names=names,
@@ -507,9 +525,13 @@ def render_batch(jobs, **session_kwargs):
 
 
 def _label_font(px):
-    """A font about `px` pixels high: Pillow's scalable default font (Pillow 10.1 and later), or
-    its small fixed bitmap font on older versions."""
+    """A font about `px` pixels high: the Computer Modern roman the colour bars use, else
+    Pillow's scalable default font (Pillow 10.1 and later), else its small fixed bitmap font."""
     from PIL import ImageFont
+    try:
+        return ImageFont.truetype(str(WEB_DIR / "vendor" / "cm-fonts" / "cmunrm.woff"), px)
+    except OSError:
+        pass
     try:
         return ImageFont.load_default(size=px)
     except TypeError:

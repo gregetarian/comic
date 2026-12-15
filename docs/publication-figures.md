@@ -143,7 +143,7 @@ plotting.plot_glass_brain(
 )
 ```
 
-Nilearn produces maximum-intensity projections; Comicbrain renders three-dimensional geometry. Matching inputs, cutoffs and colour normalization makes the encoding comparable, while visible anatomy and occlusion still differ. `plot_abs=False` preserves the sign of the projected values. See the [Nilearn API reference](https://nilearn.github.io/stable/modules/generated/nilearn.plotting.plot_glass_brain.html).
+Nilearn produces maximum-intensity projections: each pixel shows the largest value along its line of sight through the whole brain. Comicbrain renders three-dimensional geometry and, by default, colours each visible point of a blob by the largest value along the line of sight within that blob (`voxel.colorBy: "peak"`), so blob cores take the same colours as in the projection. A blob in front hides the blobs behind it, where a projection would merge them. With `--color-by surface`, each point instead takes the value sampled at the blob's boundary, which lies near the threshold, so the colours are paler. Matching inputs, cutoffs and colour normalization makes the encoding comparable, while visible anatomy and occlusion still differ. `plot_abs=False` preserves the sign of the projected values. See the [Nilearn API reference](https://nilearn.github.io/stable/modules/generated/nilearn.plotting.plot_glass_brain.html).
 
 For the positive values in the four bundled Neurosynth maps, a useful fixed comparison specification is:
 
@@ -233,37 +233,42 @@ The shorter CLI options still bind positional volumes first, then `--surface-map
 
 ## Reproduce the paper figures
 
-The accompanying publication folder contains three figures, their input files, named parcel conversion and JSON recipes. From that folder, with the pinned Comicbrain checkout installed, run:
+`examples/paper/make_figures.py` rebuilds Figures 1 and 2 from the four Neurosynth maps bundled with Comicbrain. From the checkout, with the optional renderer installed and Nilearn available for Figure 1's comparison column, run:
 
 ```bash
-python scripts/reproduce.py --comic-repo /path/to/comic
+python examples/paper/make_figures.py --work paper_work
 ```
 
-This produces PNG, TIFF and PDF figures in `figures/`. Figure 1 uses identical positive-only inputs, the exact Comicbrain lookup tables, gamma 1 and fixed colour limits. Figure 2 uses the same prepared inputs and limits, with gamma 0.5. **Positive only** is enabled globally and for every Figure 2 overlay. The prepared inputs also exclude negative values. Figure 3 uses gamma 1 for the signed parcel values, with parcel boundary width 2.2 and cortical surfaces only. Its panels omit the anatomy role and restrict categories to `lh_cortex` and `rh_cortex`, so no subcortex, cerebellum or brainstem is shown. `provenance.json` records the input hashes, display settings, excluded-value handling and atlas assignment. `recipes/jobs.json` records the render jobs. `requirements-lock.txt` records the environment used here.
+The script writes positive-only copies of the maps to `paper_work/data/`, renders every brain image with a `comicbrain render` command printed in the script, and lays out `figures/paper_figure1.png` and `figures/paper_figure2.png`, with PDF copies, in Computer Modern. `--work` keeps the renders, so a second run only lays out the plates again. `--only 1` or `--only 2` builds one figure.
 
-The following commands render representative brain panels directly from the package directory. The final plates add labels and calibrated legends through `scripts/reproduce.py`.
+Figure 1 gives Nilearn and Comicbrain identical positive-only inputs, Comicbrain's exact lookup tables, gamma 1 and fixed colour limits. Comicbrain colours each blob by its peak along the line of sight, the default, so its colours correspond to Nilearn's maximum-intensity projections. Its sagittal, coronal and axial views show the glass cortex with the subcortex, cerebellum and brainstem in place (`recipes/glass_views.json`). Figure 2 uses the same prepared inputs and limits, with gamma 0.5. **Positive only** is enabled globally, and the prepared inputs also exclude negative values. Each brain image comes from one command, run in the working directory:
 
 ```bash
 comicbrain render data/language_positive.nii.gz \
-  --spec recipes/comparison_language.json \
-  --crop content --no-colorbar -o figures/comparison_language_brain.png
+  --spec recipes/glass_views.json --cmap YlGnBu --clim 0,16 \
+  --crop content -o fig1_language.png
 
-comicbrain render \
-  data/faces_positive.nii.gz data/addiction_positive.nii.gz \
-  data/default_network_positive.nii.gz data/language_positive.nii.gz \
-  --spec recipes/composition.json \
-  --crop content --no-colorbar -o figures/composition_brains.png
+comicbrain render data/faces_positive.nii.gz \
+  data/addiction_positive.nii.gz \
+  data/default_network_positive.nii.gz \
+  data/language_positive.nii.gz \
+  --spec recipes/composition.json --scale 2 \
+  --no-colorbar -o composition.png
+```
 
+`recipes/composition.json` describes the five-view, four-overlay Free Canvas composition and binds its styles to the file order shown above. The script writes both recipes to `examples/paper/recipes/` from the panel lists at its top, so a changed layout is a changed list. Headless Chromium draws in software, so the composition takes about three minutes; the time allowed for each render attempt grows with its pixel count.
+
+Figure 3 needs the eigenfield parcel table from the accompanying publication folder, which is not bundled. `recipes/parcels_pial.json` in that folder describes five cortical-only views, with the pial surface, parcel borders, cortical fold lines and a linear −1 to 1 colour scale. Figure 3 uses gamma 1 for the signed parcel values, with parcel boundary width 2.2. Its panels omit the anatomy role and restrict categories to `lh_cortex` and `rh_cortex`, so no subcortex, cerebellum or brainstem is shown:
+
+```bash
 comicbrain render --parcel-values data/eigenfield_schaefer100_17_named.csv \
   --parcel-atlas schaefer100_17 --spec recipes/parcels_pial.json \
   --crop content --no-colorbar -o figures/parcels_pial_brains.png
 ```
 
-`recipes/composition.json` describes the five-view, four-overlay brain composition and binds its styles to the file order shown above. `recipes/parcels_pial.json` describes five cortical-only views, with the pial surface, parcel borders, cortical fold lines and a linear −1 to 1 colour scale. The parcel table and atlas are supplied explicitly in the command. Both recipes retain loading thresholds and render dimensions; neither embeds the scientific inputs, pins the software revision or includes the final plate's assembly code.
-
 Figure 2's paired side views combine cortex from the labelled hemisphere with contralateral subcortex and cerebellum, plus brainstem, and set `content.anatomyStyle` to `"opaque"`. The JSON specifies these contents while retaining the selected smooth overlay. The matching `cortex_subcort_*` named views also preserve the selected representation.
 
-The publication figures use cortex alpha 1 (`glass.maxOpacity: 1`), with a zero minimum opacity. Cortical fold lines, silhouettes and parcel borders have been slightly thickened; the exact per-figure widths are retained in the saved recipes.
+The publication figures use cortex alpha 1 (`glass.maxOpacity: 1`) with a zero minimum opacity, which gives the cortex its faint grey, glassy shading. The saved recipes retain every line width.
 
 Figure 2 explicitly sets statistical blob outlines to `voxel.edges.enabled: true`, `mode: "outer"`, `width: 1.6` and `opacity: 1` in its saved styles. These outline the statistical blobs separately from the anatomical silhouette. A per-overlay setting is necessary to enable them for surface overlays. To set the same edges from the CLI, add:
 

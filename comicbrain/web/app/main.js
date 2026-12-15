@@ -11,18 +11,18 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=sheet-v1';
+import { resolveConfig } from '../core/presets.js?v=peak-v1';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
-import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=sheet-v1';
-import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=sheet-v1';
+import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=peak-v1';
+import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=peak-v1';
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
-import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=sheet-v1';
+import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=peak-v1';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v2';
-import { createEngine } from '../scene/renderer.js?v=clim-v1';
-import { createColorbar } from '../controls/colorbar.js?v=clim-v1';
+import { createEngine } from '../scene/renderer.js?v=peak-v1';
+import { createColorbar } from '../controls/colorbar.js?v=peak-v1';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=sheet-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=peak-v1';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
 import { exportSpinGif } from '../controls/gif-export.js?v=dk68-v1';
@@ -1258,7 +1258,9 @@ function compositeBars(g, el, pad, savePr) {
         const nm = row.querySelector('.cbar-name');
         if (nm) {
             const nr = nm.getBoundingClientRect();
-            g.fillStyle = '#555'; g.font = `${10 * savePr}px sans-serif`;
+            // The face and size the live legend shows, so the saved name matches it.
+            const cs = getComputedStyle(nm);
+            g.fillStyle = '#555'; g.font = `${parseFloat(cs.fontSize) * savePr}px ${cs.fontFamily}`;
             g.fillText(nm.textContent, (nr.left - ox) * savePr, (nr.top - oy) * savePr);
         }
         g.fillStyle = '#777';
@@ -1321,11 +1323,17 @@ function saveBrain() {
 }
 
 /** Save the colorbars on their own as a separate image (a legend you place yourself). */
-function saveBars() {
+async function saveBars() {
     const btn = document.getElementById('c-save-bars');
     const label = btn.textContent;
     if (!overlays.length) { btn.textContent = 'No bars'; setTimeout(() => { btn.textContent = label; }, 1200); return; }
     btn.textContent = 'Saving…';
+    // A canvas draws text only in a face the page has already loaded, and a hidden legend never
+    // loads its own (Computer Modern by default), so load it before the synchronous composite below.
+    if (document.fonts && document.fonts.load) {
+        const face = `${config.render.colorbarFontSize ?? 11}px ${config.render.colorbarFont || 'serif'}`;
+        try { await document.fonts.load(face, 'faces 0.5'); } catch (_) {}
+    }
     // If the bars are hidden, build a throwaway one just to composite from.
     const temp = !colorbar;
     const cb = colorbar || createColorbar(container, { engine, config, colormaps });
