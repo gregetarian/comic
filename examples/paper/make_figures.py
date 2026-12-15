@@ -1,10 +1,12 @@
-"""Rebuild the manuscript's Figures 1 and 2 from the four Neurosynth maps bundled with Comicbrain.
+"""Rebuild the manuscript's Figures 1 to 3.
 
-    python examples/paper/make_figures.py              # writes figures/paper_figure{1,2}.{png,pdf}
-    python examples/paper/make_figures.py --work DIR   # keep the renders in DIR; reuse them next time
+    python examples/paper/make_figures.py                    # writes figures/paper_figure{1,2}.{png,pdf}
+    python examples/paper/make_figures.py --field FIELD.csv  # adds paper_figure3 from the field in FIELD.csv
+    python examples/paper/make_figures.py --work DIR         # keep the renders in DIR; reuse them next time
 
-Every brain image comes from a command printed in this file and run as written, from a working
-directory that holds `data/` and `recipes/`, the layout the manuscript's commands assume:
+Figures 1 and 2 use the four Neurosynth maps bundled with Comicbrain. Every brain image comes from
+a command printed in this file and run as written, from a working directory that holds `data/` and
+`recipes/`, the layout the manuscript's commands assume:
 
 1. data/: positive-only copies of the bundled maps. Non-finite, negative and sub-2.3 values are
    set to zero, so both tools in Figure 1 receive identical inputs.
@@ -15,10 +17,15 @@ directory that holds `data/` and `recipes/`, the layout the manuscript's command
 3. Figure 2: (A) the four maps in one Free Canvas composition, rendered from
    recipes/composition.json, which this script writes from COMPOSITION below; (B) the language
    map as exposed voxel faces, a smooth mesh and a cortical projection.
+4. Figure 3: a field of 100 values on the Schaefer 100-parcel, 17-network atlas, (A) in five views
+   of the pial surface and (B) in lateral views of the inflated surface, rendered from
+   recipes/parcels_pial.json and recipes/parcels_inflated.json. The field is not bundled with
+   Comicbrain: pass it with --field (one value per line, in the atlas's region order, left
+   hemisphere first). The script writes a copy with region names, which the commands read.
 
 The plates are laid out in headless Chromium, as the tutorial figures are, with titles, labels and
 legends in Computer Modern (examples/fonts). Legends are drawn from the same lookup tables and gamma
-as the renders. Figure 3 needs its parcel table, which is not bundled, so it is not built here.
+as the renders.
 """
 import argparse
 import base64
@@ -133,6 +140,90 @@ def composition_recipe():
     }
 
 
+# Figure 3: one value per parcel of the Schaefer 100-parcel, 17-network atlas, on a linear RdBu_r
+# scale from -1 to 1. Cortex only; parcel boundaries and fold lines are drawn as separate lines,
+# and the medial wall, which has no parcel, is a neutral grey.
+FIELD_ATLAS = "schaefer100_17"
+FIELD_TABLE = "data/eigenfield_schaefer100_17_named.csv"
+FIELD_CMAP, FIELD_LIMITS = "RdBu_r", (-1, 1)
+MEDIAL_WALL = "#dcdcdc"
+
+
+def fig3_command(recipe, out):
+    return ("comicbrain render \\\n"
+            f"  --parcel-values {FIELD_TABLE} \\\n"
+            f"  --parcel-atlas {FIELD_ATLAS} \\\n"
+            f"  --spec recipes/{recipe} --scale 2 \\\n"
+            f"  --no-colorbar -o {out}")
+
+
+# Figure 3A: the five views of Figure 2A in the same places, without the subcortex.
+FIG3A = [("left_lateral", "Left lateral"), ("left_medial", "Left medial"), ("dorsal", "Dorsal"),
+         ("right_lateral", "Right lateral"), ("right_medial", "Right medial")]
+FIG3B = [("left_lateral", "Left lateral"), ("right_lateral", "Right lateral")]
+
+
+def parcel_style(surface):
+    return {"cortexSurface": surface, "colormap": FIELD_CMAP, "clim": list(FIELD_LIMITS), "gamma": 1,
+            "positiveOnly": False, "threshold": 1e-9,      # hides only the exact zeros of the medial wall
+            "voxel": {"representation": "surface", "clusterMin": 0, "surfaceBase": MEDIAL_WALL},
+            "parcellation": {"enabled": True, "atlas": FIELD_ATLAS}}
+
+
+def parcel_input():
+    return [{"slot": 1, "type": "parcel", "name": Path(FIELD_TABLE).name, "label": "Field",
+             "atlas": FIELD_ATLAS}]
+
+
+def parcels_pial_recipe():
+    from comicbrain.render import resolve_view
+    panels = []
+    for index, ((view, title), (_, _, place)) in enumerate(zip(FIG3A, COMPOSITION)):
+        plane, content, _ = resolve_view(view)
+        x, y, w, h = place
+        panels.append({"id": f"p{index}", "title": title, "camera": {"plane": plane},
+                       "content": content, "place": {"x": x, "y": y, "w": w, "h": h, "z": index}})
+    return {
+        "layout": {"mode": "free", "canvas": {"w": CANVAS[0], "h": CANVAS[1], "bgAlpha": 1}, "panels": panels},
+        "style": parcel_style("pial"),
+        "render": {"width": CANVAS[0], "height": CANVAS[1], "background": "#ffffff", "colorbar": False},
+        "inputs": parcel_input(),
+    }
+
+
+def parcels_inflated_recipe():
+    from comicbrain.render import resolve_view
+    panels = []
+    for index, (view, title) in enumerate(FIG3B):
+        plane, content, _ = resolve_view(view)
+        panels.append({"id": f"p{index}", "title": title, "camera": {"plane": plane},
+                       "cell": {"row": 0, "col": index}, "framing": {"fit": "shared"}, "content": content})
+    return {
+        "layout": {"grid": {"rows": 1, "cols": 2, "rowWeights": [1], "colWeights": [1, 1]}, "panels": panels},
+        "style": parcel_style("inflated"),
+        "render": {"width": 2000, "height": 800, "background": "#ffffff", "colorbar": False},
+        "inputs": parcel_input(),
+    }
+
+
+def write_field_table(field, data_dir):
+    """Name each value of `field` (one per line, in the atlas's region order) and write the
+    `region,value` table that --parcel-values reads."""
+    from comicbrain import parcels
+    names = json.loads((ROOT / "comicbrain" / "web" / "data" / "parcels" / f"{FIELD_ATLAS}.json").read_text())["names"]
+    rows = [line.strip() for line in Path(field).read_text().splitlines() if line.strip()]
+    try:
+        values = np.array([float(row.split(",")[-1]) for row in rows])
+    except ValueError as e:
+        raise SystemExit(f"{field}: expected one number per line ({e})")
+    if len(values) != len(names):
+        raise SystemExit(f"{field}: {len(values)} values for the {len(names)} parcels of {FIELD_ATLAS}")
+    if not np.isfinite(values).all() or (values == 0).any():
+        raise SystemExit(f"{field}: every value must be finite and non-zero (zero marks the medial wall)")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    parcels.write_value_table(parcels.model_vector_to_table(values, names, atlas=FIELD_ATLAS), data_dir / Path(FIELD_TABLE).name)
+
+
 # --- inputs ------------------------------------------------------------------------------------
 def prepare_inputs(data_dir):
     """Positive-only copies of the bundled maps: values that are non-finite, negative or below
@@ -173,6 +264,32 @@ def crop_content(image, pad=4):
     return image.crop(box) if isinstance(image, Image.Image) else image
 
 
+def canvas_labels(image, panels, titles, pad=8):
+    """Crop a Free Canvas render to its content and label each panel just above its brain.
+
+    `panels` are (x, y, w, h) fractions of the uncropped canvas. Each label is centred on its
+    panel's content and placed above the content's top edge, so a short brain in a tall panel
+    keeps its label close. Labels whose brains start within `snap` of the canvas height of each
+    other share the higher line. Returns the cropped image and the labels' HTML."""
+    rgb = np.asarray(image.convert("RGB"), dtype=np.int16)
+    ink = (rgb < 250).any(axis=2)
+    height, width = ink.shape
+    ys, xs = np.nonzero(ink)
+    x0, y0 = max(xs.min() - pad, 0), max(ys.min() - pad, 0)
+    x1, y1 = min(xs.max() + pad + 1, width), min(ys.max() + pad + 1, height)
+    spots = []
+    for x, y, w, h in panels:
+        left, top = round(x * width), round(y * height)
+        py, px = np.nonzero(ink[top:round((y + h) * height), left:round((x + w) * width)])
+        spots.append((left + (px.min() + px.max() + 1) / 2, top + py.min()))
+    snap = 0.02 * height
+    labels = "".join(
+        f'<div class="view" style="left:{100 * (cx - x0) / (x1 - x0):.2f}%;'
+        f'top:{100 * (min(t for _, t in spots if abs(t - top) < snap) - y0) / (y1 - y0):.2f}%">'
+        f'{html.escape(title)}</div>' for (cx, top), title in zip(spots, titles))
+    return image.crop((x0, y0, x1, y1)), labels
+
+
 def split_columns(image, parts):
     """Split a cropped 1xN render into its N brains at the widest blank gaps."""
     rgb = np.asarray(image.convert("RGB"), dtype=np.int16)
@@ -208,6 +325,14 @@ def colour_bar(name, hi, gamma, width=1200, height=60):
     rgb = lut_rgb(name, (v / hi) ** gamma) * 255
     rgb[v < THRESHOLD] = BELOW
     row = np.round(rgb).astype(np.uint8)[None, :, :]
+    return Image.fromarray(np.repeat(row, height, axis=0))
+
+
+def signed_bar(name, lo, hi, width=1200, height=60):
+    """A legend strip, linear in value from lo to hi, through the whole lookup table."""
+    from PIL import Image
+    v = lo + (np.arange(width) + 0.5) / width * (hi - lo)
+    row = np.round(lut_rgb(name, (v - lo) / (hi - lo)) * 255).astype(np.uint8)[None, :, :]
     return Image.fromarray(np.repeat(row, height, axis=0))
 
 
@@ -307,10 +432,11 @@ def figure2_html(work):
     from PIL import Image
     css = BASE_CSS + """
 .section { display: flex; align-items: baseline; margin-bottom: 1mm; }
-.canvas { position: relative; width: 100%; }
+.canvas { position: relative; width: 100%; margin-top: 5mm; }
 .canvas img { display: block; width: 100%; }
-.view { position: absolute; transform: translateX(-50%); font-size: 7.5pt; color: #333; white-space: nowrap; }
-.legends { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 5mm; margin: 2mm 2mm 0; }
+.view { position: absolute; transform: translate(-50%, calc(-100% - 1.2mm)); font-size: 7.5pt; color: #333;
+        white-space: nowrap; }
+.legends { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 5mm; margin: 3mm 2mm 0; }
 .legend .name { font-size: 8pt; font-weight: 700; margin-bottom: .8mm; }
 .reps { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 4mm; margin-top: 1.5mm; }
 .rep { display: flex; flex-direction: column; align-items: center; }
@@ -318,9 +444,8 @@ def figure2_html(work):
 .rep .cap { font-size: 8pt; margin-top: 1mm; }
 .gap { height: 5mm; }
 """
-    canvas = Image.open(work / "composition.png").convert("RGB")
-    labels = "".join(f'<div class="view" style="left:{100 * (x + w / 2):.2f}%;top:{100 * y:.2f}%">{t}</div>'
-                     for _, t, (x, y, w, h) in COMPOSITION)
+    canvas, labels = canvas_labels(Image.open(work / "composition.png").convert("RGB"),
+                                   [box for _, _, box in COMPOSITION], [t for _, t, _ in COMPOSITION])
     legends = "".join(f'<div class="legend"><div class="name">{html.escape(label)}</div>{bar_html(cmap, hi, 0.5, 38)}</div>'
                       for _, label, cmap, hi in MAPS)
     reps = "".join(f'<div class="rep"><img src="{png_uri(crop_content(Image.open(work / f"language_{v}.png").convert("RGB")))}">'
@@ -334,6 +459,42 @@ def figure2_html(work):
             'the brainstem and the opaque subcortex and cerebellum of the other side.</div><div class="gap"></div>'
             f'<div class="section"><span class="letter">B</span><span class="title">Three representations of the language map</span></div>'
             f'<div class="reps">{reps}</div></body></html>')
+
+
+def figure3_html(work):
+    from PIL import Image
+    lo, hi = FIELD_LIMITS
+    css = BASE_CSS + """
+.section { display: flex; align-items: baseline; margin-bottom: .6mm; }
+.canvas { position: relative; width: 100%; margin-top: 5.5mm; }
+.canvas img { display: block; width: 100%; }
+.view { position: absolute; transform: translate(-50%, calc(-100% - 1.2mm)); font-size: 7.5pt; color: #333;
+        white-space: nowrap; }
+.legend { width: 52mm; margin: 3mm auto 0; }
+.legend .name { font-size: 8pt; font-weight: 700; margin-bottom: .8mm; text-align: center; }
+.pair { display: flex; justify-content: center; column-gap: 10mm; margin-top: 2mm; }
+.pair .one { display: flex; flex-direction: column; align-items: center; }
+.pair img { height: 34mm; width: auto; display: block; }
+.pair .cap { font-size: 7.5pt; color: #333; margin-top: 1mm; }
+.gap { height: 5mm; }
+"""
+    canvas, labels = canvas_labels(Image.open(work / "parcels_pial.png").convert("RGB"),
+                                   [box for _, _, box in COMPOSITION], [t for _, t in FIG3A])
+    ticks = "".join(f'<span style="left:{100 * (v - lo) / (hi - lo):.3f}%">{"−" if v < 0 else ""}{abs(v):g}</span>'
+                    for v in (lo, 0, hi))
+    legend = (f'<div class="legend"><div class="name">Field value</div><div class="bar">'
+              f'<img src="{png_uri(signed_bar(FIELD_CMAP, lo, hi))}"><div class="ticks">{ticks}</div></div></div>')
+    pair = "".join(f'<div class="one"><img src="{png_uri(im)}"><div class="cap">{cap}</div></div>'
+                   for im, (_, cap) in zip(split_columns(crop_content(Image.open(work / "parcels_inflated.png")
+                                                                       .convert("RGB")), 2), FIG3B))
+    return (f'<!doctype html><html><head><meta charset="utf-8"><style>{font_css()}{css}</style></head><body>'
+            f'<div class="section"><span class="letter">A</span><span class="title">One value per cortical parcel</span></div>'
+            f'<div class="sub">Schaefer 100 parcels in 17-network order, on the pial surface</div>'
+            f'<div class="canvas"><img src="{png_uri(canvas)}">{labels}</div>{legend}<div class="gap"></div>'
+            f'<div class="section"><span class="letter">B</span><span class="title">The same values on the inflated surface</span></div>'
+            f'<div class="pair">{pair}</div>'
+            f'<div class="key">Linear scale from −1 to 1. Grey: the medial wall, which has no parcel. '
+            'Thin lines mark parcel boundaries and heavier lines the cortical folds.</div></body></html>')
 
 
 def export(page_html, out_dir, stem, scale):
@@ -358,10 +519,16 @@ def main():
     parser.add_argument("--scale", type=float, default=6, help="PNG pixels per CSS pixel (6 is about 560 dpi)")
     parser.add_argument("--work", default=None,
                         help="render in this directory and keep the renders; images it already holds are reused")
-    parser.add_argument("--only", choices=["1", "2"], default=None, help="build one figure")
+    parser.add_argument("--only", choices=["1", "2", "3"], default=None, help="build one figure")
+    parser.add_argument("--field", default=None,
+                        help="Figure 3's field: one value per line for the 100 parcels of schaefer100_17, "
+                             "in the atlas's order (left hemisphere first); without it Figure 3 is skipped")
     args = parser.parse_args()
+    if args.only == "3" and not args.field:
+        parser.error("Figure 3 needs --field")
 
-    recipes = {"glass_views.json": glass_views_recipe(), "composition.json": composition_recipe()}
+    recipes = {"glass_views.json": glass_views_recipe(), "composition.json": composition_recipe(),
+               "parcels_pial.json": parcels_pial_recipe(), "parcels_inflated.json": parcels_inflated_recipe()}
     (HERE / "recipes").mkdir(exist_ok=True)
     for name, recipe in recipes.items():
         (HERE / "recipes" / name).write_text(json.dumps(recipe, indent=2) + "\n")
@@ -385,6 +552,15 @@ def main():
                 if not (work / f"language_{voxels}.png").exists():
                     run(fig2b_command(voxels), work)
             export(figure2_html(work), out, "paper_figure2", args.scale)
+        if args.only in (None, "3") and args.field:
+            write_field_table(args.field, work / "data")
+            for recipe, image in (("parcels_pial.json", "parcels_pial.png"),
+                                  ("parcels_inflated.json", "parcels_inflated.png")):
+                if not (work / image).exists():
+                    run(fig3_command(recipe, image), work)
+            export(figure3_html(work), out, "paper_figure3", args.scale)
+        elif args.only is None:
+            print("Figure 3 skipped: pass its field with --field")
 
 
 if __name__ == "__main__":

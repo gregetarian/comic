@@ -1,0 +1,94 @@
+{
+  "layout": {
+    "grid": {
+      "rows": 1,
+      "cols": 2,
+      "rowWeights": [
+        1
+      ],
+      "colWeights": [
+        1,
+        1
+      ]
+    },
+    "panels": [
+      {
+        "id": "p0",
+        "title": "Left lateral",
+        "camera": {
+          "plane": "left_lateral"
+        },
+        "cell": {
+          "row": 0,
+          "col": 0
+        },
+        "framing": {
+          "fit": "shared"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "lh"
+        }
+      },
+      {
+        "id": "p1",
+        "title": "Right lateral",
+        "camera": {
+          "plane": "right_lateral"
+        },
+        "cell": {
+          "row": 0,
+          "col": 1
+        },
+        "framing": {
+          "fit": "shared"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "rh"
+        }
+      }
+    ]
+  },
+  "style": {
+    "cortexSurface": "inflated",
+    "colormap": "RdBu_r",
+    "clim": [
+      -1,
+      1
+    ],
+    "gamma": 1,
+    "positiveOnly": false,
+    "threshold": 1e-09,
+    "voxel": {
+      "representation": "surface",
+      "clusterMin": 0,
+      "surfaceBase": "#dcdcdc"
+    },
+    "parcellation": {
+      "enabled": true,
+      "atlas": "schaefer100_17"
+    }
+  },
+  "render": {
+    "width": 2000,
+    "height": 800,
+    "background": "#ffffff",
+    "colorbar": false
+  },
+  "inputs": [
+    {
+      "slot": 1,
+      "type": "parcel",
+      "name": "eigenfield_schaefer100_17_named.csv",
+      "label": "Field",
+      "atlas": "schaefer100_17"
+    }
+  ]
+}

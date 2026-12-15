@@ -1,0 +1,152 @@
+{
+  "layout": {
+    "mode": "free",
+    "canvas": {
+      "w": 2400,
+      "h": 1500,
+      "bgAlpha": 1
+    },
+    "panels": [
+      {
+        "id": "p0",
+        "title": "Left lateral",
+        "camera": {
+          "plane": "left_lateral"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "lh"
+        },
+        "place": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 0
+        }
+      },
+      {
+        "id": "p1",
+        "title": "Left medial",
+        "camera": {
+          "plane": "left_medial"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "lh"
+        },
+        "place": {
+          "x": 0.0,
+          "y": 0.5,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 1
+        }
+      },
+      {
+        "id": "p2",
+        "title": "Dorsal",
+        "camera": {
+          "plane": "dorsal"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "both"
+        },
+        "place": {
+          "x": 0.31,
+          "y": 0.0,
+          "w": 0.38,
+          "h": 1.0,
+          "z": 2
+        }
+      },
+      {
+        "id": "p3",
+        "title": "Right lateral",
+        "camera": {
+          "plane": "right_lateral"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "rh"
+        },
+        "place": {
+          "x": 0.69,
+          "y": 0.0,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 3
+        }
+      },
+      {
+        "id": "p4",
+        "title": "Right medial",
+        "camera": {
+          "plane": "right_medial"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "voxel"
+          ],
+          "hemisphere": "rh"
+        },
+        "place": {
+          "x": 0.69,
+          "y": 0.5,
+          "w": 0.31,
+          "h": 0.5,
+          "z": 4
+        }
+      }
+    ]
+  },
+  "style": {
+    "cortexSurface": "pial",
+    "colormap": "RdBu_r",
+    "clim": [
+      -1,
+      1
+    ],
+    "gamma": 1,
+    "positiveOnly": false,
+    "threshold": 1e-09,
+    "voxel": {
+      "representation": "surface",
+      "clusterMin": 0,
+      "surfaceBase": "#dcdcdc"
+    },
+    "parcellation": {
+      "enabled": true,
+      "atlas": "schaefer100_17"
+    }
+  },
+  "render": {
+    "width": 2400,
+    "height": 1500,
+    "background": "#ffffff",
+    "colorbar": false
+  },
+  "inputs": [
+    {
+      "slot": 1,
+      "type": "parcel",
+      "name": "eigenfield_schaefer100_17_named.csv",
+      "label": "Field",
+      "atlas": "schaefer100_17"
+    }
+  ]
+}

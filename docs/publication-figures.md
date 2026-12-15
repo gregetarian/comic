@@ -233,13 +233,13 @@ The shorter CLI options still bind positional volumes first, then `--surface-map
 
 ## Reproduce the paper figures
 
-`examples/paper/make_figures.py` rebuilds Figures 1 and 2 from the four Neurosynth maps bundled with Comicbrain. From the checkout, with the optional renderer installed and Nilearn available for Figure 1's comparison column, run:
+`examples/paper/make_figures.py` rebuilds Figures 1 and 2 from the four Neurosynth maps bundled with Comicbrain, and Figure 3 from a parcel field that you supply. From the checkout, with the optional renderer installed and Nilearn available for Figure 1's comparison column, run:
 
 ```bash
 python examples/paper/make_figures.py --work paper_work
 ```
 
-The script writes positive-only copies of the maps to `paper_work/data/`, renders every brain image with a `comicbrain render` command printed in the script, and lays out `figures/paper_figure1.png` and `figures/paper_figure2.png`, with PDF copies, in Computer Modern. `--work` keeps the renders, so a second run only lays out the plates again. `--only 1` or `--only 2` builds one figure.
+The script writes positive-only copies of the maps to `paper_work/data/`, renders every brain image with a `comicbrain render` command printed in the script, and lays out `figures/paper_figure1.png` and `figures/paper_figure2.png`, with PDF copies, in Computer Modern. `--work` keeps the renders, so a second run only lays out the plates again. `--only 1`, `--only 2` or `--only 3` builds one figure.
 
 Figure 1 gives Nilearn and Comicbrain identical positive-only inputs, Comicbrain's exact lookup tables, gamma 1 and fixed colour limits. Comicbrain colours each blob by its peak along the line of sight, the default, so its colours correspond to Nilearn's maximum-intensity projections. Its sagittal, coronal and axial views show the glass cortex with the subcortex, cerebellum and brainstem in place (`recipes/glass_views.json`). Figure 2 uses the same prepared inputs and limits, with gamma 0.5. **Positive only** is enabled globally, and the prepared inputs also exclude negative values. Each brain image comes from one command, run in the working directory:
 
@@ -258,12 +258,20 @@ comicbrain render data/faces_positive.nii.gz \
 
 `recipes/composition.json` describes the five-view, four-overlay Free Canvas composition and binds its styles to the file order shown above. The script writes both recipes to `examples/paper/recipes/` from the panel lists at its top, so a changed layout is a changed list. Headless Chromium draws in software, so the composition takes about three minutes; the time allowed for each render attempt grows with its pixel count.
 
-Figure 3 needs the eigenfield parcel table from the accompanying publication folder, which is not bundled. `recipes/parcels_pial.json` in that folder describes five cortical-only views, with the pial surface, parcel borders, cortical fold lines and a linear −1 to 1 colour scale. Figure 3 uses gamma 1 for the signed parcel values, with parcel boundary width 2.2. Its panels omit the anatomy role and restrict categories to `lh_cortex` and `rh_cortex`, so no subcortex, cerebellum or brainstem is shown:
+Figure 3 needs the field `fig2_eigenfield_03.csv`, which is not bundled. Pass it with `--field`:
 
 ```bash
-comicbrain render --parcel-values data/eigenfield_schaefer100_17_named.csv \
-  --parcel-atlas schaefer100_17 --spec recipes/parcels_pial.json \
-  --crop content --no-colorbar -o figures/parcels_pial_brains.png
+python examples/paper/make_figures.py --work paper_work --field fig2_eigenfield_03.csv
+```
+
+The script checks that the field holds 100 finite, non-zero values (a zero would take the medial wall's grey), writes the named table of the conversion above to `paper_work/data/eigenfield_schaefer100_17_named.csv`, and renders two recipes. `recipes/parcels_pial.json` places five views of the pial surface in the arrangement of Figure 2A, and `recipes/parcels_inflated.json` shows the two lateral views of the inflated surface. Both show the cortex alone, with parcel borders, the default cortical fold lines, a linear RdBu_r scale from −1 to 1 at gamma 1 and the medial wall in light grey. The pial views come from:
+
+```bash
+comicbrain render \
+  --parcel-values data/eigenfield_schaefer100_17_named.csv \
+  --parcel-atlas schaefer100_17 \
+  --spec recipes/parcels_pial.json --scale 2 \
+  --no-colorbar -o parcels_pial.png
 ```
 
 Figure 2's paired side views combine cortex from the labelled hemisphere with contralateral subcortex and cerebellum, plus brainstem, and set `content.anatomyStyle` to `"opaque"`. The JSON specifies these contents while retaining the selected smooth overlay. The matching `cortex_subcort_*` named views also preserve the selected representation.
