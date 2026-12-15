@@ -9,9 +9,9 @@
  *    Pyodide pipeline and rebuilds the engine in-place) instead of POSTing + reloading.
  */
 import { resolveColormap } from '../core/colormap.js?v=depth-auto-v3';
-import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=peak-v1';
+import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=vinfl-v3';
 import { createCmapPicker } from './cmap-picker.js?v=depth-auto-v3';
-import { PRESET_LABELS } from '../core/presets.js?v=peak-v1';
+import { PRESET_LABELS } from '../core/presets.js?v=vinfl-v3';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
 const $ = (id) => document.getElementById(id);
@@ -63,6 +63,7 @@ const TIPS = {
     'c-outline-thresh': 'Surface-line density — higher hides shallower folds (fewer lines).',
     'c-outline-width': 'Surface (cortex outline) line thickness.',
     'c-outline-overvox': 'Cortex-line strength where a statistical blob lies in front of the line; a blob behind the cortex never hides its lines. This affects alpha-mix line order only: 0 hides the buried cortex line, 1 draws it fully, and intermediate values blend it with the blob. True-depth line order ignores this slider and gives the pixel to the nearer surface.',
+    'c-outline-sulci': 'Which sulci a very inflated surface draws as lines, along their deepest points. Landmarks keeps the central sulcus and the lateral (Sylvian) fissure; all draws every sulcus. Other surfaces draw their folds and ignore this.',
     'c-voxel-line-mode': 'Controls line ownership only; it does not hide blob fills. In both modes a cortex line is drawn over a blob behind it. Alpha mix uses the vox α slider where a blob lies in front of a cortex line. True depth gives each pixel to the line of the nearer surface, so a blob edge behind the cortex is hidden too.',
     'c-directional': 'Directional (headlight) intensity — global.',
     'c-ambient': 'Ambient light intensity — global.',
@@ -466,6 +467,15 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
         infoIcon(lineMode, TIPS['c-voxel-line-mode']);
         lineMode.addEventListener('change', () => {
             s.outline.voxelLineMode = lineMode.value;
+            apply();
+        });
+    }
+    const sulci = $('c-outline-sulci');
+    if (sulci) {
+        sulci.value = s.outline.sulci || 'landmarks';
+        infoIcon(sulci, TIPS['c-outline-sulci']);
+        sulci.addEventListener('change', () => {
+            s.outline.sulci = sulci.value;
             apply();
         });
     }

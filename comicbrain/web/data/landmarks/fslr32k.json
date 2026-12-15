@@ -1,0 +1,76 @@
+{
+ "mesh": "fslr32k",
+ "version": "destrieux2009-v1",
+ "dtype": "uint8",
+ "nverts": 32492,
+ "codes": {
+  "1": "central sulcus",
+  "2": "lateral fissure",
+  "3": "circular sulcus of the insula",
+  "4": "insula"
+ },
+ "regions": {
+  "1": [
+   "S_central"
+  ],
+  "2": [
+   "Lat_Fis-ant-Horizont",
+   "Lat_Fis-ant-Vertical",
+   "Lat_Fis-post"
+  ],
+  "3": [
+   "S_circular_insula_ant",
+   "S_circular_insula_inf",
+   "S_circular_insula_sup"
+  ],
+  "4": [
+   "G_insular_short",
+   "G_Ins_lg_and_S_cent_ins"
+  ]
+ },
+ "source": {
+  "atlas": "Destrieux 2009 (FreeSurfer aparc.a2009s) on fsaverage, from TemplateFlow tpl-fsaverage",
+  "transfer": "nearest fsaverage vertex on TemplateFlow's fs_LR 32k sphere in fsaverage space",
+  "files": {
+   "labels": {
+    "lh": {
+     "name": "tpl-fsaverage_hemi-L_den-164k_atlas-Destrieux2009_dseg.label.gii",
+     "sha256": "c7345825e3fcf39c70ad8b54b2b6907779f016c54a0700b11b3a3bc7f78cef77"
+    },
+    "rh": {
+     "name": "tpl-fsaverage_hemi-R_den-164k_atlas-Destrieux2009_dseg.label.gii",
+     "sha256": "10ddd7ae1a198e0bfb7567725ef3f6fc983aa4b9bf08821fc1bbc872405de9c8"
+    }
+   },
+   "fsaverage_sphere": {
+    "lh": {
+     "name": "tpl-fsaverage_hemi-L_den-164k_sphere.surf.gii",
+     "sha256": "3b9219cb95973baa491f0663562d78c3a1f5cf8d2da87294e3bcabb8bb0ad24c"
+    },
+    "rh": {
+     "name": "tpl-fsaverage_hemi-R_den-164k_sphere.surf.gii",
+     "sha256": "76fdf4066dd52e867e1d768f059caf1342bd4c957b3f016eab5774e9701d30fb"
+    }
+   },
+   "fslr_sphere": {
+    "lh": {
+     "name": "tpl-fsLR_space-fsaverage_hemi-L_den-32k_sphere.surf.gii",
+     "sha256": "31987d139b6cdf1040188d1795bf23c213c57f8e84fb45f2c04823d996b0defc"
+    },
+    "rh": {
+     "name": "tpl-fsLR_space-fsaverage_hemi-R_den-32k_sphere.surf.gii",
+     "sha256": "8c1f67fa8fb3024ad3b292be995d5c9bae07dc4dbdd53fbac48e511e1366553d"
+    }
+   }
+  }
+ },
+ "license": "FreeSurfer license terms apply to the Destrieux atlas",
+ "lh": [
+  0,
+  32492
+ ],
+ "rh": [
+  32492,
+  32492
+ ]
+}

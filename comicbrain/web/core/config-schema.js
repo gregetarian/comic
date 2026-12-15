@@ -101,9 +101,12 @@ export const DEFAULTS = {
         // subcortex as separate anatomical groups. Statistical overlays never define either contour,
         // so a thick silhouette cannot follow a jagged voxel blob. `color`/`width` null means "inherit
         // from the fold lines"; with folds on, each anatomical pass draws its folds and contour together.
+        // sulci: which sulci a very inflated shell draws, as lines along their deepest points (it has
+        // no folds left). 'landmarks' keeps the central sulcus and the lateral (Sylvian) fissure;
+        // 'all' draws every sulcus. Other shells ignore it.
         outline: { enabled: true, color: '#000000', width: 7.0, threshold: 0.018, anatomyWidthMul: 1.0,
             overVoxels: true, overVoxelOpacity: 0.0, voxelLineMode: 'alpha', anatomyColor: null,
-            silhouette: { enabled: true, color: null, width: null } },
+            sulci: 'landmarks', silhouette: { enabled: true, color: null, width: null } },
         // Parcellation boundary lines (atlas borders drawn on the cortical surface). `atlas` names a
         // baked/fetched per-vertex label set; width is in device px and is constant at any zoom.
         // The contour is always smoothed by a fixed amount — see scene/parcellation.js for why that
@@ -261,6 +264,7 @@ export function validateConfig(cfg) {
     if (!colorOk(cfg.style?.outline?.anatomyColor)) errors.push('style.outline.anatomyColor must be null or a #rgb/#rrggbb colour');
     if (!colorOk(cfg.style?.outline?.silhouette?.color)) errors.push('style.outline.silhouette.color must be null or a #rgb/#rrggbb colour');
     if (!['alpha', 'depth'].includes(cfg.style?.outline?.voxelLineMode ?? 'alpha')) errors.push('style.outline.voxelLineMode must be alpha or depth');
+    if (!['landmarks', 'all'].includes(cfg.style?.outline?.sulci ?? 'landmarks')) errors.push('style.outline.sulci must be landmarks or all');
     if (!widthOk(cfg.style?.outline?.silhouette?.width)) errors.push('style.outline.silhouette.width must be null or a positive number');
     if (!parcOk(cfg.style?.parcellation)) errors.push('style.parcellation needs a #rgb/#rrggbb color, width > 0, and opacity 0..1');
     if (!alphaOk(cfg.style?.voxel?.opacity)) errors.push('style.voxel.opacity must be 0..1');

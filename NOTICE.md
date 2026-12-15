@@ -75,7 +75,22 @@ pinned to `v0.14.3-Update_Yeo2011_Schaefer2018_labelname`.
 - Citation: Schaefer et al. (2018), *Cerebral Cortex*, 28, 3095-3114
 
 FreeSurfer, Yeo and HCP-MMP atlases that have different terms are fetched from a user's
-own installation and are deliberately excluded from this repository.
+own installation and are deliberately excluded from this repository. The landmark mask below
+keeps four labels of the Destrieux atlas (three sulci and the insula) and no parcellation.
+
+### Landmark sulci (Destrieux)
+
+`comicbrain/web/data/landmarks/` marks, for each vertex of the fsaverage and fs_LR 32k meshes,
+whether it lies in the central sulcus, the lateral fissure, the circular sulcus of the insula or
+the insula itself, so that a very inflated surface can draw lines along those sulci only. The
+labels are taken from the Destrieux sulcal and gyral atlas on fsaverage and transferred to fs_LR
+32k by nearest neighbour on TemplateFlow's fs_LR sphere registered to fsaverage.
+
+- Source: [TemplateFlow](https://www.templateflow.org/) `tpl-fsaverage` and `tpl-fsLR`, files
+  and checksums pinned in `comicbrain/landmarks.py`
+- Underlying atlas: FreeSurfer `aparc.a2009s` / Destrieux 2009
+- Citation: Destrieux et al. (2010), *NeuroImage*, 53(1), 1-15
+- FreeSurfer terms: [FreeSurfer Software License Agreement](https://surfer.nmr.mgh.harvard.edu/fswiki/FreeSurferSoftwareLicense)
 
 ### Neurosynth demonstration maps
 

@@ -68,6 +68,11 @@ offers three surfaces: the group-average midthickness (selected by `pial` or `wh
 fs_LR has no group pial or white surface), `inflated` and `veryinflated`. Both inflated
 surfaces are made by smoothing the midthickness in place, so they stay in MNI152 space.
 
+A very inflated surface (fs_LR or fsaverage) has its sulci opened out, so its cortical lines
+run along the floors of the sulci. By default it draws the outline and two landmarks, the
+central sulcus and the lateral fissure; `--sulci all` (`style.outline.sulci: "all"`) draws
+every sulcus.
+
 Limits of the fs_LR mesh:
 
 - fs_LR and fsaverage surface maps, including parcel tables, cannot share one figure.

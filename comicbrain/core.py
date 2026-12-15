@@ -81,6 +81,7 @@ def _override_recipe_style(style, args, supplied, n):
         'directional': 'lighting.directional', 'ambient': 'lighting.ambient',
         'cortex_alpha': 'glass.maxOpacity', 'edge_thr': 'outline.threshold', 'line_w': 'outline.width',
         'lines_over_voxels': 'outline.overVoxels', 'over_voxel_opacity': 'outline.overVoxelOpacity',
+        'sulci': 'outline.sulci',
         'voxel_edge_w': 'voxel.edges.width', 'voxel_alpha': 'voxel.opacity',
         'voxel_edge_alpha': 'voxel.edges.opacity', 'line_color': 'outline.color',
         'anat_line_color': 'outline.anatomyColor', 'voxel_edge_color': 'voxel.edges.color',
@@ -280,8 +281,11 @@ def cli(argv=None):
                         '--out DIR ...`) instead of the bundled fsaverage')
     # style overrides (unset = use viewer defaults)
     r.add_argument('--surface', choices=['inflated', 'pial', 'veryinflated'], default=None,
-                   help="cortical shell. 'veryinflated' exists only on the fs_LR mesh (an fs_LR 32k map is loaded); "
-                        "there 'pial' is the group midthickness")
+                   help="cortical shell. On the fs_LR mesh (an fs_LR 32k map is loaded) 'pial' is the group "
+                        "midthickness")
+    r.add_argument('--sulci', choices=['landmarks', 'all'], default=None,
+                   help="which sulci a very inflated shell draws as lines: 'landmarks' (default) keeps "
+                        "the central sulcus and the lateral fissure, 'all' draws every sulcus")
     r.add_argument('--voxels', default=None, help='blocky|smooth|surface; scalar or per-overlay comma list')
     r.add_argument('--smooth', type=int, default=None,
                    help='extra surface smoothing of the smooth (0.5mm-grid) mesh: Taubin iterations (0 = off)')

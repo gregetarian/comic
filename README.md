@@ -18,7 +18,7 @@ does not upload them to a server. Nothing needs to be installed for ordinary use
 ## What it does
 
 - Draws volumetric results as exposed voxel faces or smooth isosurfaces, or
-  samples them onto pial, white or inflated cortical surfaces.
+  samples them onto pial, white, inflated or very inflated cortical surfaces.
 - Loads native fsaverage GIFTI, MGH, MGZ and morphometry maps.
 - Loads HCP fs_LR 32k maps (GIFTI `.func.gii` or CIFTI `.dscalar.nii`) and draws them on a
   bundled fs_LR surface without resampling, with NaN shown as grey "no data".

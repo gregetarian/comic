@@ -6,13 +6,19 @@
       "role": "glass",
       "mesh": "cortex_lh.glb",
       "meshInflated": "cortex_lh_inflated.glb",
-      "meshWhite": "cortex_lh_white.glb"
+      "meshWhite": "cortex_lh_white.glb",
+      "surfaces": {
+        "veryinflated": "cortex_lh_veryinflated.glb"
+      }
     },
     "rh": {
       "role": "glass",
       "mesh": "cortex_rh.glb",
       "meshInflated": "cortex_rh_inflated.glb",
-      "meshWhite": "cortex_rh_white.glb"
+      "meshWhite": "cortex_rh_white.glb",
+      "surfaces": {
+        "veryinflated": "cortex_rh_veryinflated.glb"
+      }
     }
   },
   "subcortical": {
@@ -218,6 +224,10 @@
       "white": {
         "lh": "cortex_lh_white.glb",
         "rh": "cortex_rh_white.glb"
+      },
+      "veryinflated": {
+        "lh": "cortex_lh_veryinflated.glb",
+        "rh": "cortex_rh_veryinflated.glb"
       }
     },
     "defaultSurface": "inflated",

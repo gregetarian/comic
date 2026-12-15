@@ -57,7 +57,7 @@
     ]
   },
   "style": {
-    "cortexSurface": "inflated",
+    "cortexSurface": "veryinflated",
     "colormap": "RdBu_r",
     "clim": [
       -1,

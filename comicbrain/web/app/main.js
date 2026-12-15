@@ -11,18 +11,18 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=peak-v1';
+import { resolveConfig } from '../core/presets.js?v=vinfl-v3';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
-import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=peak-v1';
-import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=peak-v1';
+import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=vinfl-v3';
+import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=vinfl-v3';
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
-import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=peak-v1';
+import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=vinfl-v3';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
-import { loadBaseScene, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=fslr-v2';
-import { createEngine } from '../scene/renderer.js?v=crisp-v1';
-import { createColorbar } from '../controls/colorbar.js?v=peak-v1';
+import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=vinfl-v3';
+import { createEngine } from '../scene/renderer.js?v=vinfl-v3';
+import { createColorbar } from '../controls/colorbar.js?v=vinfl-v3';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=peak-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=vinfl-v3';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
 import { exportSpinGif } from '../controls/gif-export.js?v=dk68-v1';
@@ -57,6 +57,34 @@ let container, canvas;
 /** The non-template cortical mesh the current overlays are drawn on, or null (template cortex). */
 function activeCortexMesh() {
     return overlays.find((o) => o.meta?.surfaceOnly && o.meta?.cortexMesh)?.meta.cortexMesh || null;
+}
+
+/** The cortical surfaces the figure asks for: the global one and any panel's own. */
+function wantedShellSurfaces() {
+    const out = new Set([config.style.cortexSurface]);
+    for (const p of config.layout?.panels || []) if (p.content?.surface) out.add(p.content.surface);
+    return out;
+}
+
+/** Fetch every wanted surface the template loads on first use (LAZY_SURFACES in asset-loader.js),
+ *  so the next engine build has it. Resolves true if one was added. */
+async function ensureShellSurfaces() {
+    let added = false;
+    for (const v of wantedShellSurfaces())
+        if (baseScene.lazySurfaces?.[v]) added = (await loadSurfaceVariant(baseScene, v)) || added;
+    return added;
+}
+
+/** A panel asked the engine for a surface it does not have yet: fetch it, then rebuild. */
+function loadMissingSurface(variant) {
+    if (!baseScene.lazySurfaces?.[variant]) return;
+    setLoading(`Loading the ${variant} surface…`);
+    loadSurfaceVariant(baseScene, variant)
+        .then((added) => { setLoading(null); if (added) rebuild(); })
+        .catch((err) => {
+            console.error(err);
+            setLoading(`The ${variant} surface could not be loaded.`); setTimeout(() => setLoading(null), 2500);
+        });
 }
 
 /** Load the shell for a native surface overlay's mesh before the engine is built for it. */
@@ -258,6 +286,8 @@ async function main() {
         undo: undoAssistantReply,
     });
 
+    try { await ensureShellSurfaces(); }   // a saved figure on a first-use surface (very inflated)
+    catch (err) { console.error(err); }
     rebuild();                 // base glass brain renders immediately (no Pyodide)
     startLoopAndResize();
     if (config.style.sliceAnatomy || config.style.cutOverlay?.enabled) await setSliceAnatomy(true);
@@ -318,12 +348,13 @@ async function runHeadless() {
         await ensureCortexMeshFor(metas[oi]);
         overlays.push(makeOverlay(metas[oi], buffers, oi));
     }
+    if (!activeCortexMesh()) await ensureShellSurfaces();
     rebuild();   // engine + (colorbar, no ✕) for the current overlays
-    // 'veryinflated' exists only on the fs_LR mesh. Asked for on another shell it would match no
-    // cortex mesh and silently render a brain with no cortex, so say so instead.
+    // A surface the template does not have would match no cortex mesh and silently render a
+    // brain with no cortex, so say so instead.
     if (config.style.cortexSurface === 'veryinflated' && engine.getSurfaceVariants().length
         && !engine.getSurfaceVariants().includes('veryinflated'))
-        throw new Error("surface 'veryinflated' is only available on the fs_LR mesh (load an fs_LR 32k map); use 'inflated'");
+        throw new Error("surface 'veryinflated' is not available on this template; use 'inflated'");
 
     // Scissor cut-cap: if the spec asks for it, load the anatomy volume + attach it BEFORE the
     // screenshot (the load is async; without awaiting it here __GB_DONE__ would fire cap-less).
@@ -886,8 +917,12 @@ function rebuild() {
         meshes: [...baseMeshes, ...overlays.flatMap((o) => o.meshObjs)],
         manifest: { ...baseScene.manifest, overlays: overlays.map((o) => o.meta) },
         cutVolumes: overlays.map((o) => o.cutVolume || null),
+        // Template surfaces not fetched yet (on the template's own shell only): the engine lists
+        // them as available and asks for one (onMissingSurface) when a panel shows it.
+        lazySurfaces: (alt && hasShell) ? [] : Object.keys(baseScene.lazySurfaces || {}),
     };
-    engine = createEngine({ renderer, width: canvas.clientWidth || 1, height: canvas.clientHeight || 1, sceneModel, colormaps, config });
+    engine = createEngine({ renderer, width: canvas.clientWidth || 1, height: canvas.clientHeight || 1, sceneModel, colormaps, config,
+                            onMissingSurface: loadMissingSurface });
     // Re-attach the anatomy cut-cap volume after a rebuild (the engine is recreated fresh);
     // the volume asset itself is cached, so this is just a texture rebind, not a re-fetch.
     if ((config.style.sliceAnatomy || config.style.cutOverlay?.enabled) && anatomyVol) engine.setAnatomyVolume(anatomyVol);
@@ -1000,6 +1035,7 @@ function syncGlobalControls() {
         if (el && val != null && [...el.options].some((o) => o.value === String(val))) el.value = String(val);
     };
     setSelect('c-voxel-line-mode', s.outline.voxelLineMode || 'alpha');
+    setSelect('c-outline-sulci', s.outline.sulci || 'landmarks');
     setSelect('c-parc-atlas', s.parcellation?.atlas);
     setSelect('c-cut-interp', s.cutOverlay?.interpolation || 'linear');
     const slab = document.getElementById('c-cut-slab');

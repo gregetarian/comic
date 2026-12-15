@@ -172,6 +172,88 @@ export function loadParcellation(name, base = 'data/', sceneModel = null) {
     return _parcelCache.get(name);
 }
 
+// Landmark sulci (comicbrain/landmarks.py bakes data/landmarks/<mesh>.{json,bin.gz}): a code per
+// vertex, 1 central sulcus, 2 lateral fissure, 3 circular sulcus of the insula, 4 insula, 0 none.
+// Unless style.outline.sulci is 'all', a very inflated shell draws lines only where aLandmark is
+// above 0 (passes.js, makeCortexDepthMaterial): fundi and fold edges in LANDMARK_SULCI (1), fold
+// edges alone in LANDMARK_EDGES (0.5), so the lobes' edges over the insula, the floor of the
+// lateral fissure, are drawn but the insula's own sulci are not. A shell without the attribute
+// draws every sulcus.
+const LANDMARK_VER = 'destrieux2009-v1';
+export const LANDMARK_SULCI = [1, 2, 3], LANDMARK_EDGES = [4];
+const _landmarkCache = new Map();
+export function loadLandmarks(mesh, base = 'data/') {
+    const key = base + mesh;
+    if (!_landmarkCache.has(key)) _landmarkCache.set(key, (async () => {
+        const meta = await fetch(`${base}landmarks/${mesh}.json?${LANDMARK_VER}`)
+            .then((r) => { if (!r.ok) throw new Error(`no landmark sulci for mesh '${mesh}'`); return r.json(); });
+        const gz = await fetchStaticAsset(`${base}landmarks/${mesh}.bin.gz?${LANDMARK_VER}`);
+        const buf = await new Response(new Blob([gz]).stream()
+            .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        const cut = ([off, len]) => new Uint8Array(buf.slice(off, off + len));
+        return { meta, lh: cut(meta.lh), rh: cut(meta.rh) };
+    })());
+    return _landmarkCache.get(key);
+}
+
+// A landmark sulcus's fold edge can fall just beyond its label, on the rim that hides it or the far
+// wall past it, so fold edges are kept up to this far beyond the labels, measured along the very
+// inflated surface (its edge lengths).
+const LANDMARK_EDGE_MM = 3;
+
+/** Set to 0.5 each vertex of `on` (aLandmark) within LANDMARK_EDGE_MM of one above 0, along the
+ *  mesh's edges: the length of the shortest path, found by relaxing every edge until none shortens. */
+function widenLandmarks(on, geo) {
+    const pos = geo.attributes.position.array, idx = geo.index.array, n = on.length;
+    const len = new Float32Array(idx.length);       // edge t+k runs from idx[t+k] to idx[t+(k+1)%3]
+    for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) {
+        const a = 3 * idx[t + k], b = 3 * idx[t + (k + 1) % 3];
+        len[t + k] = Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2]);
+    }
+    const dist = new Float32Array(n).fill(Infinity);
+    for (let i = 0; i < n; i++) if (on[i] > 0) dist[i] = 0;
+    for (let changed = true, pass = 0; changed && pass < 100; pass++) {
+        changed = false;
+        for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) {
+            const a = idx[t + k], b = idx[t + (k + 1) % 3], d = len[t + k];
+            if (dist[a] + d < dist[b] && dist[a] + d <= LANDMARK_EDGE_MM) { dist[b] = dist[a] + d; changed = true; }
+            else if (dist[b] + d < dist[a] && dist[b] + d <= LANDMARK_EDGE_MM) { dist[a] = dist[b] + d; changed = true; }
+        }
+    }
+    for (let i = 0; i < n; i++) if (on[i] === 0 && dist[i] <= LANDMARK_EDGE_MM) on[i] = 0.5;
+}
+
+/** Set aLandmark (1 in a landmark sulcus, 0.5 in the insula or within LANDMARK_EDGE_MM of a
+ *  landmark, else 0) on each of `byHemi`'s geometries (hemi -> BufferGeometry) from the mesh's
+ *  landmark labels. Without them, the geometries are left as they are, with a warning, and their
+ *  shells draw every sulcus. */
+async function attachLandmarks(mesh, byHemi, base) {
+    let lm;
+    try { lm = await loadLandmarks(mesh, base); }
+    catch (err) { console.warn(`Landmark sulci unavailable (${err.message}); very inflated shells draw every sulcus.`); return; }
+    for (const [hemi, geo] of Object.entries(byHemi)) {
+        const codes = lm[hemi];
+        if (!geo || !codes || codes.length !== geo.attributes.position.count) continue;
+        const on = new Float32Array(codes.length);
+        for (let i = 0; i < codes.length; i++)
+            on[i] = LANDMARK_SULCI.includes(codes[i]) ? 1 : LANDMARK_EDGES.includes(codes[i]) ? 0.5 : 0;
+        if (geo.index) widenLandmarks(on, geo);
+        geo.setAttribute('aLandmark', new THREE.BufferAttribute(on, 1));
+        geo.userData.landmarkKey = hemi === 'rh' ? 1 : 0;     // tells the hemispheres' folds apart
+    }
+}
+
+// Template surfaces fetched on first use instead of at start-up: each is two ~7 MB GLBs that most
+// figures never show. loadBaseScene lists them in `lazySurfaces`; loadSurfaceVariant fetches one.
+export const LAZY_SURFACES = ['veryinflated'];
+
+/** The {mesh, meta, values, aabb} entry for one template cortex GLB. */
+function cortexEntry(mesh, variant, hemi) {
+    if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
+    return { mesh, values: null, aabb: bboxOf(mesh), meta: { role: 'cortex', hemisphere: hemi,
+        structure: `cortex_${hemi}`, category: `${hemi}_cortex`, variant } };
+}
+
 export async function loadBaseScene(base = 'data/') {
     const manifest = await fetch(base + 'scene.json').then((r) => r.json());
     const checked = validateTemplateBundle(manifest);
@@ -188,8 +270,9 @@ export async function loadBaseScene(base = 'data/') {
     // thousands of outline pixels even when the added variants are hidden. Extra variants load
     // afterward and therefore cannot perturb existing unsliced/headless output.
     const surfaces = templateBundle.surfaces || {};
+    const lazySurfaces = Object.fromEntries(LAZY_SURFACES.filter((v) => surfaces[v]).map((v) => [v, { ...surfaces[v] }]));
     const coreVariants = ['pial', 'inflated'].filter((v) => surfaces[v]);
-    const extraVariants = Object.keys(surfaces).filter((v) => !coreVariants.includes(v));
+    const extraVariants = Object.keys(surfaces).filter((v) => !coreVariants.includes(v) && !lazySurfaces[v]);
     const ordered = [];
     for (const hemi of ['lh', 'rh']) for (const variant of coreVariants) {
         const path = surfaces[variant]?.[hemi];
@@ -199,18 +282,36 @@ export async function loadBaseScene(base = 'data/') {
         const path = surfaces[variant]?.[hemi];
         if (path) ordered.push([variant, hemi, path]);
     }
-    for (const [variant, hemi, path] of ordered) {
-            const hk = hemi === 'lh' ? 'lh' : 'rh';
-            const baseMeta = { role: 'cortex', hemisphere: hk, structure: `cortex_${hemi}`,
-                category: `${hemi}_cortex`, variant };
-            push(firstMesh((await loadGLB(base + path)).scene), baseMeta);
-    }
+    for (const [variant, hemi, path] of ordered)
+        meshes.push(cortexEntry(firstMesh((await loadGLB(base + path)).scene), variant, hemi === 'lh' ? 'lh' : 'rh'));
     for (const [name, info] of Object.entries(manifest.subcortical || {})) {
         const m = firstMesh((await loadGLB(base + info.mesh)).scene);
         const cat = categoryOfStructure(name);
         push(m, { role: 'anatomy', hemisphere: hemiOfCategory(cat), structure: name, category: cat, variant: null });
     }
-    return { meshes, manifest, templateBundle };
+    return { meshes, manifest, templateBundle, lazySurfaces, base };
+}
+
+/** Fetch one of the template's first-use surfaces (LAZY_SURFACES) and add its meshes to
+ *  `baseScene.meshes`, so every later engine build includes them. Resolves true once they are in,
+ *  false if the template has no such surface. Each variant is fetched once. */
+export function loadSurfaceVariant(baseScene, variant) {
+    const loading = (baseScene.surfaceLoads ||= {});
+    if (!loading[variant]) {
+        const paths = baseScene.lazySurfaces?.[variant];
+        loading[variant] = !paths ? Promise.resolve(false) : (async () => {
+            const got = [];
+            for (const hemi of ['lh', 'rh'])
+                if (paths[hemi]) got.push(cortexEntry(firstMesh((await loadGLB(baseScene.base + paths[hemi])).scene), variant, hemi));
+            // The bundled fsaverage has landmark sulci; another template's very inflated shell has none.
+            if (variant === 'veryinflated' && /^fsaverage/.test(baseScene.templateBundle?.id || ''))
+                await attachLandmarks('fsaverage', Object.fromEntries(got.map((e) => [e.meta.hemisphere, e.mesh.geometry])), baseScene.base);
+            baseScene.meshes.push(...got);
+            delete baseScene.lazySurfaces[variant];
+            return true;
+        })();
+    }
+    return loading[variant];
 }
 
 // Alternative cortical meshes (comicbrain/fslr.py bakes data/fslr32k/). A map computed on HCP fs_LR
@@ -229,7 +330,7 @@ export function loadCortexMesh(id, base = 'data/') {
         const buf = await new Response(new Blob([gz]).stream()
             .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         const cut = ([off, len]) => buf.slice(off, off + len);
-        // 'veryinflated' is an extra, fs_LR-only variant: it simply appears in the surface menu.
+        // 'veryinflated' is an extra variant: it simply appears in the surface menu.
         const extra = ['veryinflated'].filter((v) => meta.lh?.[v] || meta.rh?.[v]);
         const byVariant = { pial: {}, inflated: {}, ...Object.fromEntries(extra.map((v) => [v, {}])) };
         for (const hemi of ['lh', 'rh']) {
@@ -245,6 +346,7 @@ export function loadCortexMesh(id, base = 'data/') {
                 byVariant[variant][hemi] = g;
             }
         }
+        if (byVariant.veryinflated) await attachLandmarks(id, byVariant.veryinflated, base);
         // Same creation order as loadBaseScene: (pial, inflated) per hemisphere, then white.
         const meshes = [];
         const push = (variant, hemi, geometry) => {

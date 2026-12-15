@@ -5,7 +5,7 @@ stack — mne/trimesh/cmap, the `[bake]` extra) and commit them as static files.
 runtime the browser (Pyodide) and the CLI render both load them directly; only the
 per-NIfTI meshing runs live (comicbrain/pipeline.py, the same in both).
 
-Outputs (web/data/): cortex_{lh,rh}{,_inflated}.glb, subcortical/*.glb, colormaps.json,
+Outputs (web/data/): cortex_{lh,rh}{,_inflated,_veryinflated,_white}.glb, subcortical/*.glb, colormaps.json,
 scene.json (base, no overlays), render-config.json, aseg_uint8.bin.gz + aseg.json,
 demo/{meta.json,buffers.bin}. Also copies the canonical pipeline.py into web/pyodide/.
 
@@ -27,7 +27,7 @@ DATA = WEB / "data"
 
 def bake(demo_nifti=None):
     from .core import Comicbrain
-    from .surfaces import inflate_surfaces, load_hemisphere, mni305_to_mni152, to_trimesh
+    from .surfaces import VERY_INFLATE_ITERATIONS, inflate_surfaces, load_hemisphere, mni305_to_mni152, to_trimesh
     from .export import export_mesh, export_mesh_with_scalars, write_scene_json
     from .colormaps import export_colormaps
     from . import pipeline as P
@@ -38,8 +38,9 @@ def bake(demo_nifti=None):
     print("Loading fsaverage template (surfaces + subcortical via mne)…")
     gb = Comicbrain(include_subcortical=True)
 
-    # cortex: pial + slightly-inflated, curvature encoded in vertex-colour red
+    # cortex: pial + slightly-inflated + very inflated, curvature encoded in vertex-colour red
     inflated = inflate_surfaces(gb.surfaces)
+    very = inflate_surfaces(gb.surfaces, iterations=VERY_INFLATE_ITERATIONS)
     cortex_paths = {}
     import mne
     import nibabel as nib
@@ -50,6 +51,7 @@ def bake(demo_nifti=None):
     for hemi, mesh in gb.surfaces.items():
         export_mesh_with_scalars(mesh, DATA / f"cortex_{hemi}.glb", scalar_name="curvature")
         export_mesh_with_scalars(inflated[hemi], DATA / f"cortex_{hemi}_inflated.glb", scalar_name="curvature")
+        export_mesh_with_scalars(very[hemi], DATA / f"cortex_{hemi}_veryinflated.glb", scalar_name="curvature")
         white_v, white_f = nib.freesurfer.read_geometry(str(surf_dir / f"{hemi}.white"))
         _, _, curv = load_hemisphere(surf_dir, hemi)
         white_mesh = to_trimesh(mni305_to_mni152(white_v), white_f, {"curvature": curv})
@@ -58,6 +60,8 @@ def bake(demo_nifti=None):
             "mesh": f"cortex_{hemi}.glb",
             "meshInflated": f"cortex_{hemi}_inflated.glb",
             "meshWhite": f"cortex_{hemi}_white.glb",
+            # The viewer fetches this one only when a figure shows it (asset-loader LAZY_SURFACES).
+            "surfaces": {"veryinflated": f"cortex_{hemi}_veryinflated.glb"},
         }
 
     # subcortical: one solid-colour GLB each

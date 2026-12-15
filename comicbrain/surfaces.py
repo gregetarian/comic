@@ -139,7 +139,13 @@ def to_trimesh(vertices, faces, vertex_data=None):
     return mesh
 
 
-def inflate_surfaces(surfaces, iterations=30, lamb=0.7):
+# Laplacian passes for the fsaverage ico7 display surfaces. The very inflated one is matched to the
+# fs_LR very inflated surface (fslr.py) by shape: their ratios of area to volume^(2/3) agree to 1%.
+INFLATE_ITERATIONS = 30
+VERY_INFLATE_ITERATIONS = 300
+
+
+def inflate_surfaces(surfaces, iterations=INFLATE_ITERATIONS, lamb=0.7):
     """Produce 'slightly inflated' copies by Laplacian-smoothing the pial surface
     (fills the sulci) and rescaling about the centroid to undo the shrinkage.
 

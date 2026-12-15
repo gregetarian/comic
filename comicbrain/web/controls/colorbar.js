@@ -5,7 +5,7 @@
  *   → sRGB→linear albedo → ×emissive + glint → linear→sRGB.
  */
 import { resolveColormap, sampleLUT, categoricalColor, srgbToLinear, linearToSrgb, valueToT, clamp01, deriveMaxAbs, colorbarScale } from '../core/colormap.js?v=clim-v1';
-import { overlayStyle } from '../core/config-schema.js?v=peak-v1';
+import { overlayStyle } from '../core/config-schema.js?v=vinfl-v3';
 
 // View-space half-vector z for a front-facing swatch (matches the shader glint).
 const GLINT_NDOTH = 2.0 / Math.hypot(-0.3, 0.4, 2.0);

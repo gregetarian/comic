@@ -13,16 +13,17 @@ import { normalize, sub } from '../core/units.js?v=depth-auto-v3';
 import { cameraBasis } from '../core/cameras.js?v=depth-auto-v3';
 import { visible } from '../core/visibility.js?v=depth-auto-v3';
 import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=clim-v1';
-import { overlayStyle } from '../core/config-schema.js?v=peak-v1';
+import { overlayStyle } from '../core/config-schema.js?v=vinfl-v3';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
-import { subcortexColors } from '../core/subcortex-colors.js?v=peak-v1';
+import { subcortexColors } from '../core/subcortex-colors.js?v=vinfl-v3';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
 import { createAnatomyCap } from './anatomy-cap.js?v=clim-v1';
 import { peakMarchParams } from '../core/peak.js?v=peak-v1';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=crisp-v1';
 import { regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=crisp-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=vinfl-v3';
+import { sulcalField } from '../core/sulci.js?v=vinfl-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
 const _colScratch = new THREE.Color();     // hex → linear RGB for the live line-colour uniforms
@@ -69,7 +70,7 @@ function clearCrisp(tm) {
     tm.crisp = null;
 }
 
-export function createEngine({ renderer, width, height, sceneModel, colormaps, config }) {
+export function createEngine({ renderer, width, height, sceneModel, colormaps, config, onMissingSurface = null }) {
     const scene = new THREE.Scene();
     renderer.autoClear = false;
     // Clear alpha = canvas.bgAlpha (Free Canvas transparent background; default 1 = opaque,
@@ -122,6 +123,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     const surfaceVariants = [...new Set(sceneModel.meshes
         .filter((tm) => tm.meta.role === 'cortex' && tm.meta.variant)
         .map((tm) => tm.meta.variant))];
+    // Template surfaces not fetched yet (asset-loader LAZY_SURFACES). They are offered like the
+    // others; the first panel to show one asks for it once (onMissingSurface), and the rebuilt
+    // engine then has its meshes.
+    const lazySurfaces = new Set((sceneModel.lazySurfaces || []).filter((v) => !surfaceVariants.includes(v)));
     // Subcortex gets its OWN layer (past the N overlay layers) so it can carry a SEPARATE outline
     // pass: the cortex stays the sole occupant of layer 0's pass (its line-art unchanged), while the
     // subcortical structures are stroked on their own layer at anatomyWidthMul × the cortex width
@@ -267,6 +272,20 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     for (const tm of sceneModel.meshes)
         if (tm.meta.role === 'cortex' && tm.meta.variant)
             (cortexGeo[tm.meta.variant] ||= {})[tm.meta.hemisphere] = tm.mesh.geometry;
+    // A very inflated shell has no folds left to draw, so its cortex lines run along the sulci
+    // (passes.js, "Sulci on a very inflated surface"). They need its sulcal depth and that depth's
+    // gradient, measured against the folded surface of the same mesh (pial, or fs_LR's
+    // midthickness). The meshes outlive the engine, so this is worked out once per shell.
+    for (const [hemi, geo] of Object.entries(cortexGeo.veryinflated || {})) {
+        const folded = cortexGeo.pial?.[hemi];
+        const n = geo.attributes.position.count;
+        if (geo.attributes.aSulcGrad || !folded || folded.attributes.position.count !== n || !geo.index) continue;
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        const { sulc, grad } = sulcalField(geo.attributes.position.array, geo.attributes.normal.array,
+            folded.attributes.position.array, geo.index.array);
+        geo.setAttribute('aSulc', new THREE.BufferAttribute(sulc, 1));
+        geo.setAttribute('aSulcGrad', new THREE.BufferAttribute(grad, 3));
+    }
     const surfaceSheets = sceneModel.meshes.filter(
         (tm) => tm.meta.role === 'voxel' && tm.meta.variant === 'surface');
     // The sheets outlive the engine (main.js keeps each overlay's meshes across rebuilds), so drop
@@ -655,7 +674,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // A cortex line is drawn over every blob except one that really lies in front of it (see
     // CORTEX_LINE_VOXEL_TOL): a blob in the cortex, or seen through the glass, never hides it.
     const cortexOutline = new OutlinePass(renderer, scene, maxCellW, maxCellH, {
-        marks: 'fold', voxelTol: CORTEX_LINE_VOXEL_TOL,
+        marks: 'fold', voxelTol: CORTEX_LINE_VOXEL_TOL, depthMaterial: makeCortexDepthMaterial(),
         layer: 0, color: config.style.outline.color, width: config.style.outline.width, threshold: config.style.outline.threshold,
     });
     // Subcortex outline — its OWN pass on ANATOMY_LAYER so its width is independent of the cortex
@@ -1030,6 +1049,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             camera.updateProjectionMatrix();
             camera.updateMatrixWorld(true);
 
+            const wantSurface = (def.content && def.content.surface) || config.style.cortexSurface;
+            if (lazySurfaces.delete(wantSurface)) onMissingSurface?.(wantSurface);
             applyVisibility(def.content);
             alignSurfaceSheets(def.content);   // sheet borrows THIS panel's cortex surface
             applyPanelSlice(def.slice);     // per-panel cut (resets to OFF when absent)
@@ -1151,6 +1172,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             // silhouette is never computed from the union with voxel geometry, so jagged blobs
             // cannot become the figure contour and the subcortex keeps its own boundary.
             const op = outlinePlan(config.style.outline, def.outline);
+            // Which sulci a very inflated shell draws (passes.js, makeCortexDepthMaterial). Set here,
+            // as the headless path never runs applyStyle.
+            cortexOutline.depthMaterial.uniforms.uSulcAll.value = config.style.outline.sulci === 'all' ? 1 : 0;
             const overVoxelAlpha = !trueDepthLines && config.style.outline.overVoxels
                 ? (config.style.outline.overVoxelOpacity ?? 1.0) : 0.0;
 
@@ -1407,7 +1431,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         scene, renderFrame, resize, setPixelRatio, getPanelRects, getPanelContentRects, getPanelDesignRects, getPanelContentAABB, getPanelView, zoomPanel, scaleOutlines, recolor, applyStyle, applySmoothing, setColormap, dispose,
         setView, getView, panView, zoomViewAt, resetView, fitView, setAnatomyVolume,
         setParcellation, getParcellation: () => parcLoaded,
-        getSurfaceVariants: () => surfaceVariants.slice(),
+        getSurfaceVariants: () => [...surfaceVariants, ...lazySurfaces],
         setSpinFit: (v) => { spinFit = !!v; },   // sphere-fit (constant size) only while spinning
         overlays, config, colormaps, renderer, THREE, sceneModel,
         _internals: { uniforms, glassMat, anatomyMat, voxelMats, dir, amb },

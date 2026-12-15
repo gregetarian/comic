@@ -19,8 +19,8 @@ a command printed in this file and run as written, from a working directory that
    recipes/composition.json, which this script writes from COMPOSITION below; (B) the language
    map as exposed voxel faces, a smooth mesh and a cortical projection.
 4. Figure 3: a field of 100 values on the Schaefer 100-parcel, 17-network atlas, (A) in five views
-   of the pial surface and (B) in lateral views of the inflated surface, rendered from
-   recipes/parcels_pial.json and recipes/parcels_inflated.json. The field holds one value per
+   of the pial surface and (B) in lateral views of the very inflated surface, rendered from
+   recipes/parcels_pial.json and recipes/parcels_veryinflated.json. The field holds one value per
    line, in the atlas's region order with the left hemisphere first; it is a display example with
    no biological interpretation, and --field replaces it. The script writes a copy with region
    names, which the commands read, and renders the views again when that copy changes.
@@ -148,7 +148,7 @@ def composition_recipe():
 FIELD = HERE / "fig2_eigenfield_03.csv"
 FIELD_ATLAS = "schaefer100_17"
 FIELD_TABLE = "data/eigenfield_schaefer100_17_named.csv"
-FIELD_IMAGES = (("parcels_pial.json", "parcels_pial.png"), ("parcels_inflated.json", "parcels_inflated.png"))
+FIELD_IMAGES = (("parcels_pial.json", "parcels_pial.png"), ("parcels_veryinflated.json", "parcels_veryinflated.png"))
 FIELD_CMAP, FIELD_LIMITS = "RdBu_r", (-1, 1)
 MEDIAL_WALL = "#dcdcdc"
 
@@ -195,7 +195,7 @@ def parcels_pial_recipe():
     }
 
 
-def parcels_inflated_recipe():
+def parcels_veryinflated_recipe():
     from comicbrain.render import resolve_view
     panels = []
     for index, (view, title) in enumerate(FIG3B):
@@ -204,7 +204,7 @@ def parcels_inflated_recipe():
                        "cell": {"row": 0, "col": index}, "framing": {"fit": "shared"}, "content": content})
     return {
         "layout": {"grid": {"rows": 1, "cols": 2, "rowWeights": [1], "colWeights": [1, 1]}, "panels": panels},
-        "style": parcel_style("inflated"),
+        "style": parcel_style("veryinflated"),
         "render": {"width": 2000, "height": 800, "background": "#ffffff", "colorbar": False},
         "inputs": parcel_input(),
     }
@@ -495,16 +495,16 @@ def figure3_html(work):
     legend = (f'<div class="legend"><div class="name">Field value</div><div class="bar">'
               f'<img src="{png_uri(signed_bar(FIELD_CMAP, lo, hi))}"><div class="ticks">{ticks}</div></div></div>')
     pair = "".join(f'<div class="one"><img src="{png_uri(im)}"><div class="cap">{cap}</div></div>'
-                   for im, (_, cap) in zip(split_columns(crop_content(Image.open(work / "parcels_inflated.png")
+                   for im, (_, cap) in zip(split_columns(crop_content(Image.open(work / "parcels_veryinflated.png")
                                                                        .convert("RGB")), 2), FIG3B))
     return (f'<!doctype html><html><head><meta charset="utf-8"><style>{font_css()}{css}</style></head><body>'
             f'<div class="section"><span class="letter">A</span><span class="title">One value per cortical parcel</span></div>'
             f'<div class="sub">Schaefer 100 parcels in 17-network order, on the pial surface</div>'
             f'<div class="canvas"><img src="{png_uri(canvas)}">{labels}</div>{legend}<div class="gap"></div>'
-            f'<div class="section"><span class="letter">B</span><span class="title">The same values on the inflated surface</span></div>'
+            f'<div class="section"><span class="letter">B</span><span class="title">The same values on the very inflated surface</span></div>'
             f'<div class="pair">{pair}</div>'
             f'<div class="key">Linear scale from −1 to 1. Grey: the medial wall, which has no parcel. '
-            'Thin lines mark parcel boundaries and heavier lines the cortical folds.</div></body></html>')
+            'Thin lines mark parcel boundaries and heavier lines the cortical folds (in B, the central sulcus and the lateral fissure).</div></body></html>')
 
 
 def export(page_html, out_dir, stem, scale):
@@ -536,7 +536,7 @@ def main():
     args = parser.parse_args()
 
     recipes = {"glass_views.json": glass_views_recipe(), "composition.json": composition_recipe(),
-               "parcels_pial.json": parcels_pial_recipe(), "parcels_inflated.json": parcels_inflated_recipe()}
+               "parcels_pial.json": parcels_pial_recipe(), "parcels_veryinflated.json": parcels_veryinflated_recipe()}
     (HERE / "recipes").mkdir(exist_ok=True)
     for name, recipe in recipes.items():
         (HERE / "recipes" / name).write_text(json.dumps(recipe, indent=2) + "\n")

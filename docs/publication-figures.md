@@ -264,7 +264,7 @@ Figure 3 shows the field in `examples/paper/fig2_eigenfield_03.csv`, a display e
 python examples/paper/make_figures.py --work paper_work --only 3
 ```
 
-The script checks that the field holds 100 finite, non-zero values (a zero would take the medial wall's grey), writes the named table of the conversion above to `paper_work/data/eigenfield_schaefer100_17_named.csv`, and renders two recipes. `recipes/parcels_pial.json` places five views of the pial surface in the arrangement of Figure 2A, and `recipes/parcels_inflated.json` shows the two lateral views of the inflated surface. Both show the cortex alone, with parcel borders, the default cortical fold lines, a linear RdBu_r scale from −1 to 1 at gamma 1 and the medial wall in light grey. The pial views come from:
+The script checks that the field holds 100 finite, non-zero values (a zero would take the medial wall's grey), writes the named table of the conversion above to `paper_work/data/eigenfield_schaefer100_17_named.csv`, and renders two recipes. `recipes/parcels_pial.json` places five views of the pial surface in the arrangement of Figure 2A, and `recipes/parcels_veryinflated.json` shows the two lateral views of the very inflated surface. Both show the cortex alone, with parcel borders, the default cortical fold lines (on the very inflated surface, the central sulcus and the lateral fissure), a linear RdBu_r scale from −1 to 1 at gamma 1 and the medial wall in light grey. The pial views come from:
 
 ```bash
 comicbrain render \

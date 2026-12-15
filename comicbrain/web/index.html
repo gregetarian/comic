@@ -351,6 +351,7 @@
         <div class="sw"><span>line w</span><input type="range" id="c-outline-width"></div>
         <div class="sw"><span>vox α</span><input type="range" id="c-outline-overvox"></div>
         <div class="sw"><span>line order</span><select class="btn" id="c-voxel-line-mode"><option value="alpha">alpha mix</option><option value="depth">true depth</option></select></div>
+        <div class="sw"><span>sulci</span><select class="btn" id="c-outline-sulci"><option value="landmarks">landmarks</option><option value="all">all</option></select></div>
       </div>
       <div class="grp">
         <span class="lab">Lines</span>
@@ -483,7 +484,7 @@
   }
   </script>
   <script type="module">
-    import('./app/main.js?v=crisp-v1').catch((err) => {
+    import('./app/main.js?v=vinfl-v3').catch((err) => {
       console.error(err);
       const el = document.getElementById('loading');
       if (el) el.textContent = 'Error: ' + err.message;
