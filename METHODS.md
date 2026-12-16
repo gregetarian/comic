@@ -231,7 +231,11 @@ including gamma, sign selection, threshold gaps and explicit bounds.
 The renderer draws the cortical shell, internal anatomy, statistical geometry, surface
 values, atlas boundaries and cut caps in WebGL. Statistical voxels are opaque and write
 depth at an opacity of 1. Lower opacity allows genuine transparency but gives up exact
-front-to-back sorting where translucent overlays intersect.
+front-to-back sorting where translucent overlays intersect. A translucent overlay writes no
+depth and is drawn before the glass cortex and subcortex, which write depth and then shade it
+as they shade an opaque overlay; drawn after them, each part of it behind their surfaces would
+fail the depth test. Both faces of a translucent blob are drawn, so at opacity a it covers
+1 - (1 - a)^2 of what lies behind it: 64% at an opacity of 0.4.
 
 Screen-space passes draw cortical folds, anatomical lines, voxel edges and the outer
 silhouette. These line sets can be styled independently. A cortical line lies on the
@@ -241,8 +245,12 @@ blob seen through the glass cortex. A blob hides the line only where it lies mor
 surface of a smoothed map extends a millimetre or two beyond the grey matter that holds
 it, and the template surface and the volume do not agree to the millimetre. The
 `outline.overVoxelOpacity` setting sets the strength of a line under a blob in front
-(0 by default, which hides it). The optional depth veil fades deeper voxels towards a
-selected colour without changing their source values.
+(0 by default, which hides it). A blob's own outline is hidden where another overlay lies
+in front of it. Translucent overlays are left out of this test, so an opaque overlay inside a
+translucent one keeps its outline: one map loaded twice, at a strict threshold with an outline
+and at a lenient threshold with an opacity below 1, shows the values between the two thresholds
+around the outlined regions. The optional depth veil fades deeper voxels towards a selected
+colour without changing their source values.
 
 On a very inflated surface the sulci are opened out into shallow valleys, so the cortical
 lines follow the sulcal fundi. Each vertex's sulcal depth is the distance it moved outward

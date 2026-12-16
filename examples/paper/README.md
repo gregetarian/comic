@@ -1,6 +1,6 @@
-# Manuscript Figures 1 to 3
+# Manuscript Figures 1 to 4
 
-`make_figures.py` rebuilds the manuscript's Figures 1 and 2 from the four Neurosynth maps bundled
+`make_figures.py` rebuilds the manuscript's Figures 1, 2 and 4 from the four Neurosynth maps bundled
 with Comicbrain, and Figure 3 from `fig2_eigenfield_03.csv`, a field of 100 parcel values in this
 folder. It needs the optional renderer (`python -m pip install -e ".[render]"`, then
 `python -m playwright install chromium`) and, for Figure 1's comparison column, Nilearn
@@ -14,18 +14,17 @@ The script:
 
 1. writes positive-only copies of the bundled maps to `paper_work/data/` (non-finite, negative and
    sub-2.3 values become zero, so both tools in Figure 1 receive identical inputs);
-2. writes the four recipes in `recipes/` from the panel lists at the top of the script and copies
-   them to `paper_work/recipes/`;
+2. writes the six recipes in `recipes/` from the panel lists in the script and copies them to
+   `paper_work/recipes/`;
 3. renders every brain image with a `comicbrain render` command printed in the script, run as
    written in `paper_work/`;
-4. lays out `figures/paper_figure1.png`, `figures/paper_figure2.png` and `figures/paper_figure3.png`, with
-   PDF copies, in
+4. lays out `figures/paper_figure1.png` to `figures/paper_figure4.png`, with PDF copies, in
    headless Chromium, with labels in Computer Modern (`examples/fonts`) and legends drawn from the
    same lookup tables and gamma as the renders.
 
 `--work` keeps the renders, so a second run only lays out the plates again (delete them after
-updating Comicbrain, so that they are rendered anew). `--only 1`,
-`--only 2` or `--only 3` builds one figure, and `--scale` sets the PNG resolution (6, the default, is about
+updating Comicbrain, so that they are rendered anew). `--only 1`, `--only 2`, `--only 3` or
+`--only 4` builds one figure, and `--scale` sets the PNG resolution (6, the default, is about
 560 dpi at the 180 mm plate width).
 
 Headless Chromium draws in software, so a full build takes several minutes; the four-overlay
@@ -40,3 +39,9 @@ would take the medial wall's grey) and writes a copy with region names to `paper
 the commands read; when that copy changes, the two parcel views are rendered again. A matching row
 count cannot confirm the order; see
 [Plot a Schaefer parcel table](../../docs/publication-figures.md#plot-a-schaefer-parcel-table).
+
+Figure 4 shows the language map at two display thresholds, in the views of Figure 1. Panel A keeps
+values of 8 and above, opaque and outlined in black (`recipes/one_threshold.json`). Panel B loads
+the map a second time, keeps values of 2.3 and above and draws them at 40% opacity under the first
+copy (`recipes/two_thresholds.json`). The thresholds are display choices: the bundled map has no
+positive values below 3.4, so the second copy shows the map's whole positive extent.

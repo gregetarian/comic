@@ -1,0 +1,151 @@
+{
+  "layout": {
+    "grid": {
+      "rows": 1,
+      "cols": 3,
+      "rowWeights": [
+        1
+      ],
+      "colWeights": [
+        1,
+        1,
+        1
+      ]
+    },
+    "panels": [
+      {
+        "id": "p0",
+        "title": "Left lateral",
+        "camera": {
+          "plane": "left_lateral"
+        },
+        "cell": {
+          "row": 0,
+          "col": 0
+        },
+        "framing": {
+          "fit": "shared"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "lh"
+        }
+      },
+      {
+        "id": "p1",
+        "title": "Anterior",
+        "camera": {
+          "plane": "anterior"
+        },
+        "cell": {
+          "row": 0,
+          "col": 1
+        },
+        "framing": {
+          "fit": "shared"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "both"
+        }
+      },
+      {
+        "id": "p2",
+        "title": "Dorsal",
+        "camera": {
+          "plane": "dorsal"
+        },
+        "cell": {
+          "row": 0,
+          "col": 2
+        },
+        "framing": {
+          "fit": "shared"
+        },
+        "content": {
+          "roles": [
+            "cortex",
+            "anatomy",
+            "voxel"
+          ],
+          "hemisphere": "both"
+        }
+      }
+    ]
+  },
+  "style": {
+    "threshold": 2.3,
+    "positiveOnly": true,
+    "gamma": 0.5,
+    "voxel": {
+      "representation": "smooth",
+      "clusterMin": 0
+    },
+    "glass": {
+      "maxOpacity": 1,
+      "minOpacity": 0
+    },
+    "overlays": [
+      {
+        "colormap": "YlGnBu",
+        "clim": [
+          0,
+          16
+        ],
+        "threshold": 8,
+        "voxel": {
+          "edges": {
+            "enabled": true,
+            "mode": "outer",
+            "color": "#000000",
+            "width": 3
+          }
+        }
+      },
+      {
+        "colormap": "YlGnBu",
+        "clim": [
+          0,
+          16
+        ],
+        "threshold": 2.3,
+        "voxel": {
+          "opacity": 0.4,
+          "edges": {
+            "enabled": false
+          }
+        }
+      }
+    ]
+  },
+  "render": {
+    "width": 2400,
+    "height": 800,
+    "background": "#ffffff",
+    "colorbar": false
+  },
+  "inputs": [
+    {
+      "slot": 1,
+      "type": "volume",
+      "name": "language_positive.nii.gz",
+      "label": "Language, 8 and above",
+      "processingThreshold": 8
+    },
+    {
+      "slot": 2,
+      "type": "volume",
+      "name": "language_positive.nii.gz",
+      "label": "Language, 2.3 and above",
+      "processingThreshold": 2.3
+    }
+  ]
+}

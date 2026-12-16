@@ -9,7 +9,8 @@
  *   - layers: the multi-layer scheme the engine renders + strokes into. Cortex owns
  *     layer 0; each overlay i owns layer 1+i; the subcortical shell owns a SEPARATE
  *     layer past the overlays (N+1) so it can carry its own outline pass. renderOrder
- *     matches the original inline literals (cortex 1, anatomy 5, voxel 15).
+ *     matches the original inline literals (cortex 1, anatomy 5, voxel 15), except that a
+ *     see-through overlay draws first (0).
  */
 
 /** Hemisphere ('lh' | 'rh' | 'mid') from a category tag. Midline (brainstem) → 'mid'. */
@@ -38,9 +39,13 @@ export const overlayLayer = (overlayIndex) => 1 + overlayIndex;
  *   cortex  → layer 0,   renderOrder 1
  *   anatomy → layer N+1, renderOrder 5
  *   voxel   → layer 1+i, renderOrder 15   (i = meta.overlay ?? 0)
+ *   voxel, seeThrough → renderOrder 0
+ * A see-through overlay (opacity below 1) writes no depth, and the glass cortex and subcortex
+ * shell do. Drawn after them, every part of the overlay behind the glass failed the depth test
+ * and vanished, so it is drawn first and the glass tints it as it tints an opaque overlay.
  */
-export function meshLayer(meta, N) {
+export function meshLayer(meta, N, seeThrough = false) {
     if (meta.role === 'cortex') return { layer: 0, renderOrder: 1 };
     if (meta.role === 'anatomy') return { layer: anatomyLayer(N), renderOrder: 5 };
-    return { layer: overlayLayer(meta.overlay ?? 0), renderOrder: 15 };
+    return { layer: overlayLayer(meta.overlay ?? 0), renderOrder: seeThrough ? 0 : 15 };
 }

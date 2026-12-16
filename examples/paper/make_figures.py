@@ -1,10 +1,10 @@
-"""Rebuild the manuscript's Figures 1 to 3.
+"""Rebuild the manuscript's Figures 1 to 4.
 
-    python examples/paper/make_figures.py                    # writes figures/paper_figure{1,2,3}.{png,pdf}
+    python examples/paper/make_figures.py                    # writes figures/paper_figure{1,2,3,4}.{png,pdf}
     python examples/paper/make_figures.py --field FIELD.csv  # Figure 3 from another field of 100 values
     python examples/paper/make_figures.py --work DIR         # keep the renders in DIR; reuse them next time
 
-Figures 1 and 2 use the four Neurosynth maps bundled with Comicbrain, and Figure 3 the field in
+Figures 1, 2 and 4 use the four Neurosynth maps bundled with Comicbrain, and Figure 3 the field in
 fig2_eigenfield_03.csv beside this script. Every brain image comes from
 a command printed in this file and run as written, from a working directory that holds `data/` and
 `recipes/`, the layout the manuscript's commands assume:
@@ -24,6 +24,10 @@ a command printed in this file and run as written, from a working directory that
    line, in the atlas's region order with the left hemisphere first; it is a display example with
    no biological interpretation, and --field replaces it. The script writes a copy with region
    names, which the commands read, and renders the views again when that copy changes.
+5. Figure 4: the language map at two display thresholds, in the views of Figure 1. (A) One copy at the
+   strict threshold, opaque and outlined in black (recipes/one_threshold.json); (B) the same copy
+   over a second copy of the map at the lenient threshold, drawn at 40% opacity
+   (recipes/two_thresholds.json).
 
 The plates are laid out in headless Chromium, as the tutorial figures are, with titles, labels and
 legends in Computer Modern (examples/fonts). Legends are drawn from the same lookup tables and gamma
@@ -234,6 +238,35 @@ def write_field_table(field, work):
             (work / image).unlink(missing_ok=True)
 
 
+# Figure 4: the language map twice, at a strict and a lenient display threshold. The strict copy is
+# the first overlay, so it is on top where the two copies meet; it is opaque and outlined in black.
+# In B the lenient copy, drawn at 40% opacity, shows the values between the two thresholds around it.
+STRICT, LENIENT, SEE_THROUGH = 8, THRESHOLD, 0.4
+FIG4 = (("one_threshold.json", "fig4_one.png", 1), ("two_thresholds.json", "fig4_two.png", 2))
+
+
+def fig4_command(recipe, out, copies):
+    maps = " \\\n  ".join(["data/language_positive.nii.gz"] * copies)
+    return (f"comicbrain render {maps} \\\n"
+            f"  --spec recipes/{recipe} --scale 2 \\\n"
+            f"  --crop content -o {out}")
+
+
+def thresholds_recipe(copies):
+    """Figure 4: the views of Figure 1 with the language map at the strict threshold and, with two
+    copies, a see-through copy at the lenient threshold under it."""
+    recipe = glass_views_recipe()
+    recipe["style"]["gamma"] = 0.5
+    levels = [(STRICT, {"edges": {"enabled": True, "mode": "outer", "color": "#000000", "width": 3}}),
+              (LENIENT, {"opacity": SEE_THROUGH, "edges": {"enabled": False}})][:copies]
+    recipe["style"]["overlays"] = [{"colormap": "YlGnBu", "clim": [0, 16], "threshold": t, "voxel": voxel}
+                                   for t, voxel in levels]
+    recipe["inputs"] = [{"slot": i + 1, "type": "volume", "name": "language_positive.nii.gz",
+                         "label": f"Language, {t:g} and above", "processingThreshold": t}
+                        for i, (t, _) in enumerate(levels)]
+    return recipe
+
+
 # --- inputs ------------------------------------------------------------------------------------
 def prepare_inputs(data_dir):
     """Positive-only copies of the bundled maps: values that are non-finite, negative or below
@@ -334,6 +367,24 @@ def colour_bar(name, hi, gamma, width=1200, height=60):
     v = (np.arange(width) + 0.5) / width * hi
     rgb = lut_rgb(name, (v / hi) ** gamma) * 255
     rgb[v < THRESHOLD] = BELOW
+    row = np.round(rgb).astype(np.uint8)[None, :, :]
+    return Image.fromarray(np.repeat(row, height, axis=0))
+
+
+def threshold_bar(copies, width=1200, height=60):
+    """Figure 4's legend strip, linear in value from 0 to 16 (YlGnBu, gamma 0.5): grey below the
+    lowest threshold shown, then, with two copies, the translucent copy's colours over white up to
+    the strict threshold, and the full lookup table above it. Both faces of a translucent blob are
+    drawn, each at the overlay's opacity, so its colour covers 1 - (1 - 0.4)^2 = 64% of the white."""
+    from PIL import Image
+    v = (np.arange(width) + 0.5) / width * 16
+    rgb = lut_rgb("YlGnBu", (v / 16) ** 0.5) * 255
+    pale = v < STRICT
+    if copies == 2:
+        cover = 1 - (1 - SEE_THROUGH) ** 2
+        rgb[pale] = cover * rgb[pale] + (1 - cover) * 255
+        pale = v < LENIENT
+    rgb[pale] = BELOW
     row = np.round(rgb).astype(np.uint8)[None, :, :]
     return Image.fromarray(np.repeat(row, height, axis=0))
 
@@ -507,6 +558,39 @@ def figure3_html(work):
             'Thin lines mark parcel boundaries and heavier lines the cortical folds (in B, the central sulcus and the lateral fissure).</div></body></html>')
 
 
+def figure4_html(work):
+    from PIL import Image
+    css = BASE_CSS + """
+.row + .row { margin-top: 4mm; padding-top: 3mm; border-top: .12mm solid #c9c9c9; }
+.rowhead { display: flex; justify-content: space-between; align-items: flex-start; }
+.section { display: flex; align-items: baseline; }
+.bar .high { position: absolute; top: 0; right: 0; height: 2.2mm; box-sizing: border-box;
+             border: .3mm solid #000; }
+.trip { display: flex; align-items: center; justify-content: space-around; height: 40mm; margin-top: 3mm; }
+.trip img { height: 100%; width: auto; display: block; }
+"""
+    heads = (("One threshold", f"Values of {STRICT:g} and above, opaque and outlined in black"),
+             ("Two thresholds", f"The copy in A over a second copy of the map at {LENIENT:g} and above, "
+                                f"drawn at {100 * SEE_THROUGH:g}% opacity"))
+    rows = []
+    for letter, (title, sub), (_, image, copies) in zip("AB", heads, FIG4):
+        cuts = (0, STRICT, 16) if copies == 1 else (0, LENIENT, STRICT, 16)
+        ticks = "".join(f'<span style="left:{100 * v / 16:.3f}%">{v:g}</span>' for v in cuts)
+        bar = (f'<div class="bar" style="width:52mm"><img src="{png_uri(threshold_bar(copies))}">'
+               f'<div class="high" style="left:{100 * STRICT / 16:.3f}%"></div><div class="ticks">{ticks}</div></div>')
+        views = split_columns(crop_content(Image.open(work / image).convert("RGB")), 3)
+        trip = '<div class="trip">' + "".join(f'<img src="{png_uri(im)}">' for im in views) + "</div>"
+        rows.append(f'<div class="row"><div class="rowhead"><div><div class="section"><span class="letter">{letter}</span>'
+                    f'<span class="title">{title}</span></div><div class="sub">{html.escape(sub)}</div></div>{bar}</div>'
+                    f'{trip}</div>')
+    key = ('<div class="key">The positive Neurosynth language map, prepared as in Figure 1, on the YlGnBu scale '
+           'from 0 to 16 with gamma 0.5. Grey: below the lowest threshold shown. In B, the pale legend segment '
+           'shows the translucent copy’s colours over white. The views are those of Figure 1: left lateral, '
+           'anterior and dorsal.</div>')
+    return (f'<!doctype html><html><head><meta charset="utf-8"><style>{font_css()}{css}</style></head>'
+            f'<body>{"".join(rows)}{key}</body></html>')
+
+
 def export(page_html, out_dir, stem, scale):
     from playwright.sync_api import sync_playwright
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -529,14 +613,15 @@ def main():
     parser.add_argument("--scale", type=float, default=6, help="PNG pixels per CSS pixel (6 is about 560 dpi)")
     parser.add_argument("--work", default=None,
                         help="render in this directory and keep the renders; images it already holds are reused")
-    parser.add_argument("--only", choices=["1", "2", "3"], default=None, help="build one figure")
+    parser.add_argument("--only", choices=["1", "2", "3", "4"], default=None, help="build one figure")
     parser.add_argument("--field", default=str(FIELD),
                         help="Figure 3's field: one value per line for the 100 parcels of schaefer100_17, "
                              "in the atlas's order (left hemisphere first); default: the bundled fig2_eigenfield_03.csv")
     args = parser.parse_args()
 
     recipes = {"glass_views.json": glass_views_recipe(), "composition.json": composition_recipe(),
-               "parcels_pial.json": parcels_pial_recipe(), "parcels_veryinflated.json": parcels_veryinflated_recipe()}
+               "parcels_pial.json": parcels_pial_recipe(), "parcels_veryinflated.json": parcels_veryinflated_recipe(),
+               **{recipe: thresholds_recipe(copies) for recipe, _, copies in FIG4}}
     (HERE / "recipes").mkdir(exist_ok=True)
     for name, recipe in recipes.items():
         (HERE / "recipes" / name).write_text(json.dumps(recipe, indent=2) + "\n")
@@ -566,6 +651,11 @@ def main():
                 if not (work / image).exists():
                     run(fig3_command(recipe, image), work)
             export(figure3_html(work), out, "paper_figure3", args.scale)
+        if args.only in (None, "4"):
+            for recipe, image, copies in FIG4:
+                if not (work / image).exists():
+                    run(fig4_command(recipe, image, copies), work)
+            export(figure4_html(work), out, "paper_figure4", args.scale)
 
 
 if __name__ == "__main__":

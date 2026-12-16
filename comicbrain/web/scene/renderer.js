@@ -16,7 +16,7 @@ import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAb
 import { overlayStyle } from '../core/config-schema.js?v=vinfl-v3';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
 import { subcortexColors } from '../core/subcortex-colors.js?v=vinfl-v3';
-import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=depth-auto-v3';
+import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=thr-v1';
 import { createAnatomyCap } from './anatomy-cap.js?v=clim-v1';
 import { peakMarchParams } from '../core/peak.js?v=peak-v1';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
@@ -253,6 +253,17 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             m.castShadow = SH.enabled; m.receiveShadow = SH.enabled;
         }
         scene.add(m);
+    }
+    orderOverlays();
+
+    /** Draw order of the overlay meshes: a see-through overlay (voxel.opacity below 1) draws before
+     *  the glass (core/mesh-meta meshLayer). Run after every applyVoxelAlpha, which sets the
+     *  material's transparency from that opacity. */
+    function orderOverlays() {
+        for (const tm of sceneModel.meshes) {
+            if (tm.meta.role !== 'voxel' || tm.meta.variant === 'surface') continue;
+            tm.mesh.renderOrder = meshLayer(tm.meta, N, tm.mesh.material.transparent).renderOrder;
+        }
     }
 
     // --- parcellation borders -------------------------------------------------------------
@@ -748,6 +759,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // cortex/anatomy depth that the ordinary line compositor folds into clipTarget.
     let voxelOnlyDepthTarget = makeDepthTarget(maxCellW, maxCellH);
     let cortexFrontDepthTarget = makeDepthTarget(maxCellW, maxCellH);
+    // The voxel edges' clip depth while an overlay is see-through (voxel.opacity below 1): the
+    // clipTarget layers without the see-through overlays. Made on first use (renderFrame).
+    let edgeClipTarget = null;
     const clipCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 800);
     glassMat.uniforms.uFrontDepth.value = cortexFrontDepthTarget.texture;
     glassMat.uniforms.uFrontDepthApply.value = 1.0;
@@ -756,7 +770,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // anatomical outline while letting whichever surface is nearer to the camera occlude the other.
     anatomyOutline.outlineMaterial.uniforms.uClipDepth.value = cortexOutline.depthTarget.texture;
     // Voxel edges clip against the SAME combined depth, so an overlay's edges are
-    // occluded where a closer overlay's volume covers them (no longer see-through).
+    // occluded where a closer overlay's volume covers them (no longer see-through). A see-through
+    // overlay is left out of it (edgeClipTarget, set per frame).
     for (const ep of edgePasses) ep.outlineMaterial.uniforms.uClipDepth.value = clipTarget.texture;
 
     function renderCortexFrontDepth(camera) {
@@ -775,8 +790,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     }
 
     /** `blankOnly`: with includeVoxels off, still record the overlay sheets' blank pixels (no data,
-     *  the medial wall), which the cortex fold marks skip; nothing else of the overlays is kept. */
-    function renderClipDepth(camera, target, anatomyOccluder, includeVoxels, capActive, cortexOccluder = false, blankOnly = false) {
+     *  the medial wall), which the cortex fold marks skip; nothing else of the overlays is kept.
+     *  `skip[i]` true leaves overlay i out. */
+    function renderClipDepth(camera, target, anatomyOccluder, includeVoxels, capActive, cortexOccluder = false, blankOnly = false, skip = null) {
         const prev = scene.overrideMaterial;
         renderer.setRenderTarget(target);
         renderer.setScissorTest(false);
@@ -791,6 +807,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         // (no edges) the cortex line-art should stay complete, so we DON'T let the volumes erase it.
         if (includeVoxels || blankOnly) {
             for (let i = 0; i < N; i++) {
+                if (skip?.[i]) continue;
                 clipCam.copy(camera); clipCam.layers.set(1 + i);
                 const mat = edgePasses[i].depthMaterial;
                 mat.setBlankOnly(!includeVoxels);
@@ -1173,6 +1190,20 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             const clip = wantsVoxelClip || showsAnatomy || capActive || anyAnatomyDepth || sheetShown;
             if (clip) renderClipDepth(camera, clipTarget, showsAnatomy || anyAnatomyDepth, wantsVoxelClip, capActive, anyAnatomyDepth, sheetShown);
             if (anyAutoDepth) renderClipDepth(camera, voxelOnlyDepthTarget, false, true, false, false);
+            const trueDepthLines = config.style.outline.voxelLineMode === 'depth';
+            // A see-through overlay (voxel.opacity below 1) writes no depth in the main render, so
+            // the overlays behind it show through it, and so must their edges: a copy of a map at a
+            // strict threshold keeps its outline inside a see-through copy at a lenient one. While
+            // one is shown beside another overlay's edges, the edges clip against edgeClipTarget,
+            // which leaves the see-through overlays out; the cortex lines keep clipTarget.
+            const seeThrough = osR.map((os) => (os.opacity ?? 1) < 1);
+            const edgeClip = clip && !trueDepthLines
+                && seeThrough.some((t, j) => t && osR.some((os, i) => i !== j && os.edges.enabled));
+            if (edgeClip) {
+                edgeClipTarget ||= clipTarget.clone();
+                renderClipDepth(camera, edgeClipTarget, showsAnatomy || anyAnatomyDepth, wantsVoxelClip, capActive,
+                    anyAnatomyDepth, sheetShown, seeThrough);
+            }
             const prOcc = renderer.getPixelRatio();
             for (let i = 0; i < N; i++) {
                 const u = uniforms[i];
@@ -1187,7 +1218,6 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             renderer.setScissor(rect.x, rect.y, rect.w, rect.h);
             renderer.setScissorTest(true);
             renderer.render(scene, camera);
-            const trueDepthLines = config.style.outline.voxelLineMode === 'depth';
             // True-depth ownership needs the current panel's cortex depth before voxel edges draw.
             // The alpha-mix mode keeps the historical combined-voxel clip target.
             if (trueDepthLines && anyEdges) cortexOutline.renderDepth(camera);
@@ -1195,7 +1225,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             for (let i = 0; i < N; i++) {
                 if (!osR[i].edges.enabled) continue;
                 const eu = edgePasses[i].outlineMaterial.uniforms;
-                eu.uClipDepth.value = trueDepthLines ? cortexOutline.depthTarget.texture : clipTarget.texture;
+                eu.uClipDepth.value = trueDepthLines ? cortexOutline.depthTarget.texture
+                    : (edgeClip ? edgeClipTarget : clipTarget).texture;
                 eu.uClipApply.value = trueDepthLines ? 1.0 : (clip ? 1.0 : 0.0);
                 eu.uBgMode.value = osR[i].edges.mode === 'outer' ? 2.0 : 0.0;
                 edgePasses[i].update(camera, rect.x, rect.y, rect.w, rect.h);
@@ -1298,6 +1329,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         anatomyOutline.setSize(w, h);
         for (const ep of edgePasses) ep.setSize(w, h);
         clipTarget.setSize(Math.round(w * renderer.getPixelRatio()), Math.round(h * renderer.getPixelRatio()));
+        edgeClipTarget?.setSize(Math.round(w * renderer.getPixelRatio()), Math.round(h * renderer.getPixelRatio()));
         voxelOnlyDepthTarget.setSize(Math.round(w * renderer.getPixelRatio()), Math.round(h * renderer.getPixelRatio()));
         cortexFrontDepthTarget.setSize(Math.round(w * renderer.getPixelRatio()), Math.round(h * renderer.getPixelRatio()));
     }
@@ -1309,6 +1341,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         anatomyOutline.pr = pr; anatomyOutline.setSize(width, height);
         for (const ep of edgePasses) { ep.pr = pr; ep.setSize(width, height); }
         clipTarget.setSize(Math.round(width * pr), Math.round(height * pr));
+        edgeClipTarget?.setSize(Math.round(width * pr), Math.round(height * pr));
         voxelOnlyDepthTarget.setSize(Math.round(width * pr), Math.round(height * pr));
         cortexFrontDepthTarget.setSize(Math.round(width * pr), Math.round(height * pr));
     }
@@ -1370,6 +1403,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             em.uThreshold.value = os.edges.threshold;   // was construction-only, like the colour
             setPassColor(edgePasses[i], os.edges.color);
         }
+        orderOverlays();
         recolorSubcortex();
         if (anatomyCap) anatomyCap.setOverlayStyles(resolvedCutOverlaySpecs());
     }
@@ -1475,6 +1509,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         for (const tm of surfaceSheets) clearCrisp(tm);   // they held this engine's aSigned
         for (const ep of edgePasses) ep.dispose();
         clipTarget.dispose();
+        edgeClipTarget?.dispose();
         voxelOnlyDepthTarget.dispose();
         cortexFrontDepthTarget.dispose();
         if (anatomyCap) anatomyCap.dispose();

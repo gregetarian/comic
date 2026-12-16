@@ -71,6 +71,7 @@ jobs:
           --ignore=tests/test_save_bars_font.py
           --ignore=tests/test_crisp_parcels.py
           --ignore=tests/test_very_inflated_render.py
+          --ignore=tests/test_translucent_overlays.py
 
   # ---- Fast, required: the browser-core JS unit tests (node's built-in test runner) ------
   node:
@@ -131,3 +132,4 @@ jobs:
           tests/test_save_bars_font.py
           tests/test_crisp_parcels.py
           tests/test_very_inflated_render.py
+          tests/test_translucent_overlays.py

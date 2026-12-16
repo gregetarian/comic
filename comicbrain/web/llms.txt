@@ -37,6 +37,7 @@ Views: left_lateral, right_lateral, left_medial, right_medial, anterior, posteri
 
 - `colormap`: a matplotlib name (list below). `colormapMode`: "auto" | "sequential" | "diverging".
 - `threshold`: hide values whose magnitude is below it (null = the threshold used when the map was loaded; lower values than that cannot reveal more). `clim`: [min, max] colour limits, a single number v for [-v, v] or [0, v], or null for automatic. `positiveOnly`: true | false. `gamma`: colour-scale curve, 1 = linear, default 0.5 lifts weak values up the scale. `hidden`: true | false.
+- Two thresholds of one map: with the map loaded twice, give the first copy the strict `threshold` and an outline (`voxel.edges` {enabled: true, mode: "outer", color: "#000000"}) and the second copy the lenient `threshold` and `voxel.opacity` 0.4. The outline stays visible inside the translucent copy.
 - `voxel.representation`: "blocky" (voxel cubes) | "smooth" (smooth blobs) | "surface" (sampled onto the cortex). `voxel.subcortexRepresentation`: "blocky" | "smooth". `voxel.opacity` 0..1. `voxel.clusterMin` (hide clusters smaller than this many voxels). `voxel.edges` {enabled, mode "auto" | "outer" | "full", color, width, opacity}. `voxel.veil` {strength 0..1, color} fades far blobs. `voxel.depthMode` "manual" | "clusters" | "anatomy". `voxel.colorBy` "peak" (default: each blob point takes the strongest value along the line of sight through that blob, as in a glass-brain projection) | "surface" (the value under the blob surface, near the threshold at blob edges).
 
 **Global style**

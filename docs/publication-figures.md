@@ -233,13 +233,13 @@ The shorter CLI options still bind positional volumes first, then `--surface-map
 
 ## Reproduce the paper figures
 
-`examples/paper/make_figures.py` rebuilds Figures 1 and 2 from the four Neurosynth maps bundled with Comicbrain, and Figure 3 from a parcel field that you supply. From the checkout, with the optional renderer installed and Nilearn available for Figure 1's comparison column, run:
+`examples/paper/make_figures.py` rebuilds Figures 1, 2 and 4 from the four Neurosynth maps bundled with Comicbrain, and Figure 3 from a parcel field that you supply. From the checkout, with the optional renderer installed and Nilearn available for Figure 1's comparison column, run:
 
 ```bash
 python examples/paper/make_figures.py --work paper_work
 ```
 
-The script writes positive-only copies of the maps to `paper_work/data/`, renders every brain image with a `comicbrain render` command printed in the script, and lays out `figures/paper_figure1.png` and `figures/paper_figure2.png`, with PDF copies, in Computer Modern. `--work` keeps the renders, so a second run only lays out the plates again. `--only 1`, `--only 2` or `--only 3` builds one figure.
+The script writes positive-only copies of the maps to `paper_work/data/`, renders every brain image with a `comicbrain render` command printed in the script, and lays out `figures/paper_figure1.png` to `figures/paper_figure4.png`, with PDF copies, in Computer Modern. `--work` keeps the renders, so a second run only lays out the plates again. `--only 1`, `--only 2`, `--only 3` or `--only 4` builds one figure.
 
 Figure 1 gives Nilearn and Comicbrain identical positive-only inputs, Comicbrain's exact lookup tables, gamma 1 and fixed colour limits. Comicbrain colours each blob by its peak along the line of sight, the default, so its colours correspond to Nilearn's maximum-intensity projections. Its sagittal, coronal and axial views show the glass cortex with the subcortex, cerebellum and brainstem in place (`recipes/glass_views.json`). Figure 2 uses the same prepared inputs and limits, with gamma 0.5. **Positive only** is enabled globally, and the prepared inputs also exclude negative values. Each brain image comes from one command, run in the working directory:
 
@@ -272,6 +272,15 @@ comicbrain render \
   --parcel-atlas schaefer100_17 \
   --spec recipes/parcels_pial.json --scale 2 \
   --no-colorbar -o parcels_pial.png
+```
+
+Figure 4 shows the prepared language map in the views of Figure 1, at two thresholds. The first copy keeps values of 8 and above and is opaque and outlined in black (`recipes/one_threshold.json`); panel B adds a second copy with values of 2.3 and above at 40% opacity (`recipes/two_thresholds.json`). Each copy's processing threshold equals its display threshold, so the strict copy's geometry holds only the voxels that it shows. Panel B comes from:
+
+```bash
+comicbrain render data/language_positive.nii.gz \
+  data/language_positive.nii.gz \
+  --spec recipes/two_thresholds.json --scale 2 \
+  --crop content -o fig4_two.png
 ```
 
 Figure 2's paired side views combine cortex from the labelled hemisphere with contralateral subcortex and cerebellum, plus brainstem, and set `content.anatomyStyle` to `"opaque"`. The JSON specifies these contents while retaining the selected smooth overlay. The matching `cortex_subcort_*` named views also preserve the selected representation.
@@ -317,11 +326,27 @@ Comicbrain displays already-computed results. It does not register maps or perfo
 
 Cluster membership is determined at the processing threshold; changing the live display threshold does not relabel components. New recipes retain the processing threshold for each input, independently of its display threshold. With this metadata present, `--threshold` changes display only; `--processing-threshold` deliberately rebuilds the prepared geometry. Older recipes without processing metadata fall back to their effective display threshold. Re-export them from the original session if the original loading state is needed.
 
-For the volumetric paper examples, both thresholds are 2.3; the parcel example uses 0. Smooth geometry, camera angle and transparency affect what is visible. Small raster differences can occur across WebGL implementations, even with the same data and recipe.
+For the volumetric paper examples, both thresholds are 2.3, except for the strict copy in Figure 4, which uses 8 for both; the parcel example uses 0. Smooth geometry, camera angle and transparency affect what is visible. Small raster differences can occur across WebGL implementations, even with the same data and recipe.
 
 ### Transparency and thresholding
 
 [Taylor and colleagues (2026)](https://doi.org/10.1038/s41592-026-03206-7) recommend retaining subthreshold context through graded transparency. Comicbrain's anatomical alpha and whole-overlay opacity are separate display controls; neither implements this statistical fading.
+
+A two-level version of the display needs only these controls. Load the map twice, give the first copy the strict threshold and a black outline, and give the second the lenient threshold and an opacity below 1. Values between the two thresholds then form a translucent layer around the outlined regions, as in the manuscript's Figure 4. The opacity changes once, at the strict threshold, and does not fade with the statistic. From the command line:
+
+```bash
+comicbrain render \
+  comicbrain/web/data/defaults/language.nii.gz \
+  comicbrain/web/data/defaults/language.nii.gz \
+  --grid 1x3 --views left_lateral,anterior,dorsal --voxels smooth \
+  --cmap YlGnBu --colormap-mode sequential --clim 0,16 --gamma 0.5 \
+  --threshold 8,2.3 --positive-only -k 0 --cortex-alpha 1 \
+  --overlay-json '{"voxel":{"edges":{"enabled":true,"mode":"outer","color":"#000000","width":3}}}' \
+  --overlay-json '{"voxel":{"opacity":0.4,"edges":{"enabled":false}}}' \
+  --crop content -o figures/two_thresholds.png
+```
+
+`--threshold 8,2.3` also sets each copy's processing threshold. The first copy is drawn on top where the two copies meet, and the translucent copy leaves its outline visible. The bundled map holds a few negative values, so the automatic colour mode would treat it as diverging; `--colormap-mode sequential` keeps the scale running from 0. In the browser, set the load threshold before loading each copy, then set each copy's opacity and edges in its overlay row.
 
 The package preserves original inputs and checksums, while recipes record processing and display thresholds, colour limits, sign selection and gamma. Figure 3 shows the complete supplied signed parcel field without thresholding. The volumetric examples instead use a hard cutoff: their prepared inputs remove negative values and values below 2.3. Lowering the live display threshold cannot recover discarded geometry; rebuild from the original input with the intended processing threshold. Native surface inputs retain their values, but subthreshold locations are hidden or drawn in a neutral colour.
 

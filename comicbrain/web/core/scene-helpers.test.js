@@ -38,6 +38,9 @@ test('meshLayer assigns the documented layer + renderOrder per role', () => {
     assert.deepEqual(meshLayer({ role: 'voxel', overlay: 0 }, 3), { layer: 1, renderOrder: 15 });
     assert.deepEqual(meshLayer({ role: 'voxel', overlay: 2 }, 3), { layer: 3, renderOrder: 15 });
     assert.deepEqual(meshLayer({ role: 'voxel' }, 3), { layer: 1, renderOrder: 15 });     // overlay ?? 0
+    // A see-through overlay draws before the glass cortex (1), which writes depth.
+    assert.deepEqual(meshLayer({ role: 'voxel', overlay: 1 }, 3, true), { layer: 2, renderOrder: 0 });
+    assert.deepEqual(meshLayer({ role: 'cortex' }, 3, true), { layer: 0, renderOrder: 1 });
 });
 
 test('the subcortex layer never collides with an overlay layer', () => {

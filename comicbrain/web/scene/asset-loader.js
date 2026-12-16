@@ -13,7 +13,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js?v=depth-auto-v3';
-import { hemiOfCategory, categoryOfStructure } from '../core/mesh-meta.js?v=depth-auto-v3';
+import { hemiOfCategory, categoryOfStructure } from '../core/mesh-meta.js?v=thr-v1';
 import { asF32, asU32, sliceBuffers } from '../core/buffers.js?v=depth-auto-v3';
 import { validateTemplateBundle } from '../core/template-bundle.js?v=depth-auto-v3';
 import { nearestSourceMap, upsampleLabels } from '../core/parcel-resample.js?v=fslr-v2';
