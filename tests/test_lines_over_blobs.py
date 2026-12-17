@@ -42,8 +42,10 @@ def _render(session, vol, tmp_path, name, roles, plane):
                           "framing": {"fit": "content"},
                           "content": {"roles": roles, "hemisphere": "lh"}}]}
     out = tmp_path / f"{name}.png"
+    # 3.5 px lines: the default 1 px lines are anti-aliased to grey at scale 1, too light to count.
     gb.render((vol, AFF), out=str(out), layout=layout,
-              style={"voxel": {"representation": "smooth", "edges": {"enabled": False}}},
+              style={"voxel": {"representation": "smooth", "edges": {"enabled": False}},
+                     "outline": {"width": 3.5}},
               threshold=2.3, cmap="Reds", gamma=1, clim=[0, 10], width=480, height=360, scale=1,
               colorbar=False, session=session)
     return np.asarray(Image.open(out).convert("RGB"), dtype=int)

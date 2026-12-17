@@ -121,9 +121,9 @@ export const OVERVIEW = {
 // whatever NIfTIs get loaded, so the bundled demo still renders correctly). The viewer opens
 // with a whiter glass cortex (cortex α 1.17: opaque where the surface turns away from the
 // viewer, 17% opaque where it faces the viewer; see makeGlassMaterial), thin fold lines (1 device
-// px) drawn only at the clearer folds (edge threshold 0.02) and a heavier outer contour (1.7 px). The
-// command line keeps its own fallback look (render.py, _render_config); Copy CLI saves the
-// whole style in figure.json, so a figure copied from the viewer renders the same either way.
+// px) drawn only at the clearer folds (edge threshold 0.02) and a heavier outer contour (1.7 px).
+// The command line falls back to the same look (render.py, _render_config, guarded by
+// test_replay_contract.py), and Copy CLI saves the whole style in figure.json.
 export const FREE_DEFAULT = {
     layout: {
         mode: 'free',

@@ -39,7 +39,7 @@ def session():
     s.close()
 
 
-def _render(session, tmp_path, name, overlays, thresholds):
+def _render(session, tmp_path, name, overlays, thresholds, glass=None):
     """The left lateral view of one copy of the cone per entry of `overlays`, with the glass cortex."""
     vol = _cone()
     layout = {"grid": {"rows": 1, "cols": 1, "rowWeights": [1], "colWeights": [1]},
@@ -48,7 +48,8 @@ def _render(session, tmp_path, name, overlays, thresholds):
                           "content": {"roles": ["cortex", "voxel"], "hemisphere": "lh"}}]}
     out = tmp_path / f"{name}.png"
     gb.render([(vol, AFF)] * len(overlays), out=str(out), layout=layout,
-              style={"voxel": {"representation": "smooth", "edges": {"enabled": False}}, "overlays": overlays},
+              style={"voxel": {"representation": "smooth", "edges": {"enabled": False}}, "overlays": overlays,
+                     **({"glass": glass} if glass else {})},
               threshold=thresholds, cmap="Reds", gamma=1, clim=[0, 12], width=480, height=360, scale=1,
               colorbar=False, session=session)
     return np.asarray(Image.open(out).convert("RGB"), dtype=int)
@@ -71,8 +72,11 @@ def test_an_opaque_overlay_keeps_its_outline_inside_a_translucent_one(session, t
     def strict(edges):
         return {"voxel": {"edges": {"enabled": edges, "mode": "outer", "color": "#000000", "width": 3}}}
     lenient = {"voxel": {"opacity": 0.4}}
-    lined = _render(session, tmp_path, "lined", [strict(True), lenient], [STRICT, LENIENT])
-    plain = _render(session, tmp_path, "plain", [strict(False), lenient], [STRICT, LENIENT])
+    # A faint glass cortex (0.09): the default 1.17 veils the blob in white where the cortex faces
+    # the viewer, so the strict copy no longer shows the deep red that finds it below.
+    faint = {"maxOpacity": 0.09}
+    lined = _render(session, tmp_path, "lined", [strict(True), lenient], [STRICT, LENIENT], faint)
+    plain = _render(session, tmp_path, "plain", [strict(False), lenient], [STRICT, LENIENT], faint)
     added = (lined.max(axis=-1) < 70) & (plain.max(axis=-1) >= 70)
     # The strict copy on screen: its darkest red, with the fold lines across it closed over.
     core = ndimage.binary_fill_holes(ndimage.binary_closing(

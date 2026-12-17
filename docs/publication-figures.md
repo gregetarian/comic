@@ -264,7 +264,7 @@ Figure 3 shows the field in `examples/paper/fig2_eigenfield_03.csv`, a display e
 python examples/paper/make_figures.py --work paper_work --only 3
 ```
 
-The script checks that the field holds 100 finite, non-zero values (a zero would take the medial wall's grey), writes the named table of the conversion above to `paper_work/data/eigenfield_schaefer100_17_named.csv`, and renders two recipes. `recipes/parcels_pial.json` places five views of the pial surface in the arrangement of Figure 2A, and `recipes/parcels_veryinflated.json` shows the two lateral views of the very inflated surface. Both show the cortex alone, with parcel borders, the default cortical fold lines (on the very inflated surface, the central sulcus and the lateral fissure), a linear RdBu_r scale from −1 to 1 at gamma 1 and the medial wall in light grey. The pial views come from:
+The script checks that the field holds 100 finite, non-zero values (a zero would take the medial wall's grey), writes the named table of the conversion above to `paper_work/data/eigenfield_schaefer100_17_named.csv`, and renders two recipes. `recipes/parcels_pial.json` places five views of the pial surface in the arrangement of Figure 2A, and `recipes/parcels_veryinflated.json` shows the two lateral views of the very inflated surface. Both show the cortex alone, with parcel borders, cortical fold lines (on the very inflated surface, only the central sulcus and the lateral fissure, the default), a linear RdBu_r scale from −1 to 1 at gamma 1 and the medial wall in light grey. The pial views come from:
 
 ```bash
 comicbrain render \
@@ -285,7 +285,7 @@ comicbrain render data/language_positive.nii.gz \
 
 Figure 2's paired side views combine cortex from the labelled hemisphere with contralateral subcortex and cerebellum, plus brainstem, and set `content.anatomyStyle` to `"opaque"`. The JSON specifies these contents while retaining the selected smooth overlay. The matching `cortex_subcort_*` named views also preserve the selected representation.
 
-The publication figures use cortex alpha 1 (`glass.maxOpacity: 1`) with a zero minimum opacity, which gives the cortex its faint grey, glassy shading. The saved recipes retain every line width.
+Figures 1, 2 and 4 use cortex alpha 1 (`glass.maxOpacity: 1`) with a zero minimum opacity, which gives the cortex its faint grey, glassy shading. Every figure keeps the line style that was the command line's default when the figures were made: 3.5 px fold lines at an edge threshold of 0.018, with the outer contour as wide as the fold lines. The recipes set it with `outline.width` and `outline.threshold`, and the Figure 2B commands with `--line-w 3.5 --edge-thr 0.018`. Without these settings, the commands draw the finer lines that are now the default.
 
 Figure 2 explicitly sets statistical blob outlines to `voxel.edges.enabled: true`, `mode: "outer"`, `width: 1.6` and `opacity: 1` in its saved styles. These outline the statistical blobs separately from the anatomical silhouette. A per-overlay setting is necessary to enable them for surface overlays. To set the same edges from the CLI, add:
 

@@ -73,9 +73,11 @@ def _parcels(session, tmp_path, name, parcellation):
     table = tmp_path / "spread.csv"
     table.write_text("region,value\n" + "".join(
         f"{k},{-0.9 + 1.8 * ((i * 37) % n) / (n - 1):.4f}\n" for i, k in enumerate(names)))
+    # 3.5 px fold lines: where a landmark sulcus hides a border, the sulcus line marks it, and the
+    # default 1 px line is anti-aliased to grey at scale 1, too light to count as a line.
     style = {"cortexSurface": "veryinflated", "colormap": "prism", "clim": [-1, 1], "gamma": 1,
              "positiveOnly": False, "voxel": {"representation": "surface", "clusterMin": 0},
-             "parcellation": {"enabled": True, "atlas": ATLAS, **parcellation}}
+             "parcellation": {"enabled": True, "atlas": ATLAS, **parcellation}, "outline": {"width": 3.5}}
     out = tmp_path / f"{name}.png"
     session.render(None, str(out), layout=LAYOUT, style=style, threshold=1e-9, cmap="prism",
                    width=900, height=600, scale=1, colorbar=False,

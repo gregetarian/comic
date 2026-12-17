@@ -74,6 +74,13 @@
     "parcellation": {
       "enabled": true,
       "atlas": "schaefer100_17"
+    },
+    "glass": {
+      "maxOpacity": 0.09
+    },
+    "outline": {
+      "width": 3.5,
+      "threshold": 0.018
     }
   },
   "render": {

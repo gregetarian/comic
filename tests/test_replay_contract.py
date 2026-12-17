@@ -239,24 +239,6 @@ def test_named_paired_views_match_browser_and_do_not_force_surface_projection():
         assert _wants_surface({"voxel": {"representation": "surface"}}, layout)
 
 
-# The viewer opens with a whiter cortex and thinner lines than the CLI's fallback look
-# (presets.js, FREE_DEFAULT; render.py, _render_config). These are the only style settings in
-# which a fresh browser and a plain CLI render may differ: path -> (viewer value, CLI value).
-VIEWER_ONLY_STYLE = {
-    ("glass", "maxOpacity"): (1.17, 0.09),
-    ("outline", "width"): (1, 3.5),
-    ("outline", "threshold"): (0.02, 0.018),
-    ("outline", "silhouette", "width"): (1.7, None),
-}
-
-
-def _pop_path(style, path):
-    *parents, leaf = path
-    for key in parents:
-        style = style[key]
-    return style.pop(leaf)
-
-
 def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     node = shutil.which("node")
     if not node:
@@ -293,13 +275,20 @@ def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     effective_margins = {p.get("framing", {}).get("margin", browser_style["margin"])
                          for p in browser_config["layout"]["panels"]}
     assert effective_margins == {cli_style["margin"]}
-    for path, (viewer, cli) in VIEWER_ONLY_STYLE.items():
-        assert _pop_path(browser_style, path) == viewer, path
-        assert _pop_path(cli_style, path) == cli, path
     assert {k: v for k, v in cli_style.items() if k != "margin"} == {
         k: v for k, v in browser_style.items() if k != "margin"}
+    # The look chosen in the viewer: cortex alpha, line width, edge threshold, outline width.
+    assert (cli_style["glass"]["maxOpacity"], cli_style["outline"]["width"],
+            cli_style["outline"]["threshold"], cli_style["outline"]["silhouette"]["width"]) == (1.17, 1, 0.02, 1.7)
     custom = {"cortexSurface": "inflated", "outline": {"width": 1.25},
               "glass": {"maxOpacity": 0.2}, "margin": 1.1}
     styled, _ = _render_config(layout, custom, **options)
-    for key, value in custom.items():
-        assert styled["style"][key] == value
+    assert (styled["style"]["cortexSurface"], styled["style"]["margin"]) == ("inflated", 1.1)
+    assert styled["style"]["glass"]["maxOpacity"] == 0.2
+    outline = styled["style"]["outline"]
+    # A line width set without a contour width also sets the contour; the threshold stays default.
+    assert (outline["width"], outline["silhouette"]["width"], outline["threshold"]) == (1.25, None, 0.02)
+    both, _ = _render_config(layout, {"outline": {"width": 3, "silhouette": {"width": 5}}}, **options)
+    assert (both["style"]["outline"]["width"], both["style"]["outline"]["silhouette"]["width"]) == (3, 5)
+    colour_only, _ = _render_config(layout, {"outline": {"silhouette": {"color": "#ff0000"}}}, **options)
+    assert colour_only["style"]["outline"]["silhouette"] == {"width": 1.7, "color": "#ff0000"}

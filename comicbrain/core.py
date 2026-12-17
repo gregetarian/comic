@@ -320,11 +320,16 @@ def build_parser():
     r.add_argument('--shininess', type=float, default=None)
     r.add_argument('--directional', type=float, default=None)
     r.add_argument('--ambient', type=float, default=None)
-    r.add_argument('--cortex-alpha', type=float, default=None)
-    r.add_argument('--edge-thr', type=float, default=None)
+    r.add_argument('--cortex-alpha', type=float, default=None,
+                   help='glass cortex opacity, 0 (clear) to 2. Above 1 the cortex is opaque where it '
+                        'turns away from the viewer, and the excess over 1 sets its opacity where it '
+                        'faces the viewer (default 1.17)')
+    r.add_argument('--edge-thr', type=float, default=None,
+                   help='fold-line threshold, 0.001 to 0.02; higher draws fewer fold lines (default 0.02)')
     r.add_argument('--line-w', type=float, default=None,
-                   help='thickness of the fold and outline lines in output pixels, the same in every '
-                        'panel and direction (default 3.5)')
+                   help='thickness of the fold lines in output pixels, the same in every panel and '
+                        'direction (default 1). Given without --silhouette-w, it also sets the '
+                        'outer contour')
     r.add_argument('--voxel-edge-w', type=float, default=None,
                    help='thickness of the voxel/blob edge lines in output pixels (default 1.9)')
     r.add_argument('--voxel-alpha', type=float, default=None,
@@ -348,11 +353,12 @@ def build_parser():
     r.add_argument('--voxel-edge-color', default=None, metavar='#RRGGBB',
                    help='colour of the voxel/blob edge lines (default #808080)')
     r.add_argument('--silhouette-color', default=None, metavar='#RRGGBB',
-                   help="colour of the brain's outer contour. Setting it (or --silhouette-w) splits "
-                        'the contour off from the fold lines, so the folds can be lightened or '
-                        'switched off (--no-outline) while the dark outline survives')
+                   help="colour of the brain's outer contour (default: the --line-color colour), so "
+                        'the fold lines can be lightened while the outline stays dark. --no-outline '
+                        'removes the fold lines and keeps the contour')
     r.add_argument('--silhouette-w', type=float, default=None,
-                   help='thickness of the outer contour, independent of the fold-line width')
+                   help='thickness of the outer contour, independent of the fold-line width (default '
+                        '1.7, or the --line-w width when only that is given)')
     r.add_argument('--borders', default=None, metavar='ATLAS',
                    help='draw parcellation boundary lines on the cortical surface, e.g. '
                         'schaefer400_7 / aparc / yeo7. `comicbrain parcels list` shows what is baked')

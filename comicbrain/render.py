@@ -316,15 +316,21 @@ def _render_config(layout, style, *, cmap, width, height, scale, background, col
     # transparent; the screenshot then captures real alpha. Default 1 preserves opaque output.
     transparent = background_alpha < 1
     layout = {**layout, "canvas": {**layout.get("canvas", {}), "bgAlpha": background_alpha}}
-    # The CLI's fallback look. It follows FREE_DEFAULT's surface and effective panel framing:
-    # its panels use margin 1.04 over the global 0.95, so whole brains stay inside the frame,
-    # while an explicit --margin still wins. The cortex opacity and line settings differ on
-    # purpose: the viewer opens with a whiter cortex and thinner lines, and the CLI keeps the
-    # look of the documented commands. A cross-source test (test_replay_contract.py) lists the
-    # settings that may differ and checks that everything else matches.
-    cli_style = {"cortexSurface": "pial", "margin": 1.04, "glass": {"maxOpacity": 0.09},
-                 "outline": {"width": 3.5}}
+    # Match FREE_DEFAULT's cosmetic style and effective panel framing, so a plain command looks
+    # like a fresh viewer. Its panels use margin 1.04 over the global 0.95; use that as the CLI
+    # fallback so whole brains stay inside the frame, while an explicit --margin still wins.
+    # A cross-source test (test_replay_contract.py) guards this small mirrored preset fragment.
+    cli_style = {"cortexSurface": "pial", "margin": 1.04, "glass": {"maxOpacity": 1.17},
+                 "outline": {"width": 1, "threshold": 0.02, "silhouette": {"width": 1.7}}}
     merged_style = _deep_merge(cli_style, style or {})
+    # The 1.7 px outer contour belongs with the default 1 px fold lines. A style that sets its own
+    # line width but no contour width (--line-w alone) draws the contour at that width, as the
+    # fold lines' own contour, so a thicker line never sits inside a thinner outline.
+    own = (style or {}).get("outline")
+    if isinstance(own, dict) and "width" in own and "width" not in (own.get("silhouette") or {}):
+        outline = merged_style["outline"]
+        if isinstance(outline.get("silhouette"), dict):
+            outline["silhouette"] = {**outline["silhouette"], "width": None}
     merged_style["colormap"] = cmap
     cb_w = round(width * 0.22)   # colorbar scaled to the figure
     config = {

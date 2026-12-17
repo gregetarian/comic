@@ -27,9 +27,11 @@ LAYOUT = {"grid": {"rows": 1, "cols": 1, "rowWeights": [1], "colWeights": [1]},
           "panels": [{"id": "p0", "camera": {"plane": "left_lateral"}, "cell": {"row": 0, "col": 0},
                       "framing": {"fit": "content"},
                       "content": {"roles": ["cortex", "voxel"], "hemisphere": "lh"}}]}
+# 3.5 px fold lines cover the edges where a gyrus hides a parcel of the other colour behind it. The
+# default 1 px lines leave the anti-aliased switch there, purple pixels that are not border teeth.
 STYLE = {"colormap": "RdBu_r", "clim": [-1, 1], "gamma": 1, "positiveOnly": False,
          "voxel": {"representation": "surface", "clusterMin": 0, "surfaceBase": "#dcdcdc"},
-         "parcellation": {"enabled": True, "atlas": ATLAS}}
+         "parcellation": {"enabled": True, "atlas": ATLAS}, "outline": {"width": 3.5}}
 
 
 @pytest.fixture(scope="module")

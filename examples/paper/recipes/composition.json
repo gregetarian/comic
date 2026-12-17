@@ -192,6 +192,10 @@
       "maxOpacity": 1,
       "minOpacity": 0
     },
+    "outline": {
+      "width": 3.5,
+      "threshold": 0.018
+    },
     "overlays": [
       {
         "colormap": "Purples",

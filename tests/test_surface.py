@@ -226,7 +226,8 @@ def test_no_fold_lines_inside_a_no_data_patch(tmp_path, over_voxels):
     one), so the folds inside it are not drawn: on the grey they read as stray scribbles, or as
     lateral folds showing through the wall. The folds on the data beside it still are."""
     from scipy import ndimage
-    px = _render_fslr_half_no_data(tmp_path, {"overVoxels": over_voxels})
+    # 3.5 px lines: the default 1 px lines are anti-aliased to grey at scale 1, too light to count.
+    px = _render_fslr_half_no_data(tmp_path, {"overVoxels": over_voxels, "width": 3.5})
     r, g, b = px[..., 0], px[..., 1], px[..., 2]
     nodata = (g > 180) & (r < 90) & (b < 90)
     data = (r > 200) & (g > 200) & (b < 90)

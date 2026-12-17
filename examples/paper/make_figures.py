@@ -55,6 +55,10 @@ DEFAULTS = ROOT / "comicbrain" / "web" / "data" / "defaults"
 LUTS = json.loads((ROOT / "comicbrain" / "web" / "data" / "colormaps.json").read_text())["maps"]
 THRESHOLD = 2.3
 BELOW = (198, 198, 198)           # legend colour for values below the display cutoff
+# The published line style: 3.5 px fold lines at an edge threshold of 0.018, with the outer contour
+# as wide as the fold lines. These were the command line's defaults when the figures were made. The
+# defaults now draw finer lines, so every recipe and command below sets this style.
+FOLD_LINES = {"width": 3.5, "threshold": 0.018}
 
 # key, label, colormap, upper colour limit. Figure 2 composes them in this order.
 MAPS = [
@@ -86,7 +90,7 @@ def glass_views_recipe():
         "layout": {"grid": {"rows": 1, "cols": 3, "rowWeights": [1], "colWeights": [1, 1, 1]}, "panels": panels},
         "style": {"threshold": THRESHOLD, "positiveOnly": True, "gamma": 1,
                   "voxel": {"representation": "smooth", "clusterMin": 0},
-                  "glass": {"maxOpacity": 1, "minOpacity": 0}},
+                  "glass": {"maxOpacity": 1, "minOpacity": 0}, "outline": dict(FOLD_LINES)},
         "render": {"width": 2400, "height": 800, "background": "#ffffff", "colorbar": False},
         "inputs": [{"slot": 1, "type": "volume", "name": "map_positive.nii.gz", "label": "Map",
                     "processingThreshold": THRESHOLD}],
@@ -107,6 +111,7 @@ def fig2b_command(voxels):
     return (f"comicbrain render data/language_positive.nii.gz \\\n"
             f"  --voxels {voxels} --cmap YlGnBu --clim 0,16 --gamma 0.5 \\\n"
             f"  --threshold {THRESHOLD} -k 0 --positive-only --cortex-alpha 1 \\\n"
+            f"  --line-w {FOLD_LINES['width']:g} --edge-thr {FOLD_LINES['threshold']:g} \\\n"
             f"  --grid 1x1 --views left_lateral --width 1000 --height 800 \\\n"
             f"  --scale 2 --crop content --no-colorbar -o language_{voxels}.png")
 
@@ -137,7 +142,7 @@ def composition_recipe():
             "threshold": THRESHOLD, "positiveOnly": True, "gamma": 0.5,
             "voxel": {"representation": "smooth", "clusterMin": 0,
                       "edges": {"enabled": True, "mode": "outer", "width": 1.6, "opacity": 1}},
-            "glass": {"maxOpacity": 1, "minOpacity": 0},
+            "glass": {"maxOpacity": 1, "minOpacity": 0}, "outline": dict(FOLD_LINES),
             "overlays": [{"colormap": cmap, "clim": [0, hi]} for _, _, cmap, hi in MAPS],
         },
         "render": {"width": CANVAS[0], "height": CANVAS[1], "background": "#ffffff", "colorbar": False},
@@ -175,7 +180,8 @@ def parcel_style(surface):
     return {"cortexSurface": surface, "colormap": FIELD_CMAP, "clim": list(FIELD_LIMITS), "gamma": 1,
             "positiveOnly": False, "threshold": 1e-9,      # hides only the exact zeros of the medial wall
             "voxel": {"representation": "surface", "clusterMin": 0, "surfaceBase": MEDIAL_WALL},
-            "parcellation": {"enabled": True, "atlas": FIELD_ATLAS}}
+            "parcellation": {"enabled": True, "atlas": FIELD_ATLAS},
+            "glass": {"maxOpacity": 0.09}, "outline": dict(FOLD_LINES)}
 
 
 def parcel_input():
