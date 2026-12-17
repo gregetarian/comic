@@ -16,7 +16,7 @@ from comicbrain.template import validate_template_alignment
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "comicbrain" / "web" / "data"
-SPHERE = str(ROOT / "test_sphere.nii.gz")
+SPHERE = str(ROOT / "comicbrain" / "web" / "test_sphere.nii.gz")
 PNG = b"\x89PNG\r\n\x1a\n"
 
 

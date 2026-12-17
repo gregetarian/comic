@@ -136,6 +136,30 @@ def test_schaefer_names_are_unique_so_they_match_exactly():
     assert len(set(meta["names"])) == len(meta["names"]), "Schaefer names carry LH/RH already"
 
 
+@pytest.mark.parametrize("atlas", ["dk68", "schaefer100_7"])
+def test_printed_region_names_each_select_one_parcel(atlas):
+    # `comicbrain parcels names ATLAS` is how a script or language model learns the table keys,
+    # so every printed name must pick out exactly one parcel and together they must cover the atlas.
+    if not (PARCELS / f"{atlas}.json").exists():
+        pytest.skip(f"{atlas} not shipped in this checkout")
+    meta = json.loads((PARCELS / f"{atlas}.json").read_text())
+    keys = P.region_names(atlas, PARCELS)
+    assert len(keys) == len(set(keys)) == len(meta["names"])
+    assert [P._match_regions(k, meta["names"], meta["hemis"]) for k in keys] == [
+        [i] for i in range(len(keys))]
+    if atlas == "dk68":
+        assert keys[0].startswith("lh_") and keys[34].startswith("rh_")
+    else:
+        assert keys == meta["names"], "unique names are printed as the atlas spells them"
+    maps = P.values_to_vertex_maps({k: 1.0 for k in keys}, atlas, PARCELS, require_all=True)
+    assert maps["lh"].max() == maps["rh"].max() == 1.0
+
+
+def test_region_names_explains_an_unbaked_atlas(tmp_path):
+    with pytest.raises(ValueError, match="parcels bake"):
+        P.region_names("aparc", tmp_path)
+
+
 def test_unmatched_region_names_fail_loudly():
     # Silently dropping rows would produce a figure that looks fine and means nothing.
     name = _any_atlas()

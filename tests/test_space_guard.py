@@ -56,7 +56,7 @@ def test_non_mni_voxel_size_warns():
 def test_real_mni_fixtures_do_not_warn():
     # Every bundled MNI152 fixture must load silently — the guard must not false-alarm.
     fixtures = [
-        _find("test_sphere.nii.gz"),
+        _find("comicbrain/web/test_sphere.nii.gz"),
         _find("comicbrain/web/data/defaults/language.nii.gz"),
         _find("comicbrain/web/data/defaults/default_network.nii.gz"),
         _find("comicbrain/web/data/defaults/faces.nii.gz"),

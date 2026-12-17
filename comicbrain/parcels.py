@@ -446,6 +446,22 @@ def model_vector_to_table(values, names, atlas="schaefer1000_7", parcels_dir=Non
     return table
 
 
+def region_names(atlas, parcels_dir=None):
+    """The `--parcel-values` table keys for every region of `atlas`, in the atlas's order: its own
+    names, with an `lh_` or `rh_` prefix where both hemispheres share a name (Desikan-Killiany)."""
+    from collections import Counter
+    d = Path(parcels_dir) if parcels_dir else Path(__file__).parent / "web" / "data" / "parcels"
+    path = d / f"{atlas}.json"
+    if not path.exists():
+        raise ValueError(f"atlas {atlas!r} is not baked here; `comicbrain parcels list` shows the "
+                         f"baked ones and `comicbrain parcels bake {atlas}` adds it")
+    meta = json.loads(path.read_text())
+    names = meta["names"]
+    hemis = meta.get("hemis") or [None] * len(names)
+    shared = {n for n, k in Counter(names).items() if k > 1}
+    return [f"{h}_{n}" if n in shared and h else n for n, h in zip(names, hemis)]
+
+
 def write_value_table(table, path):
     """Write {region: value} as the `region,value` CSV that --parcel-values reads."""
     lines = ["region,value"] + [f"{k},{v!r}" for k, v in table.items()]

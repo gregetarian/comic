@@ -45,6 +45,20 @@ def _parse_units(s):
     return dict(kv.split('=', 1) for kv in (p.strip() for p in str(s).split(',')) if '=' in kv)
 
 
+def _attach_negative_values(argv, options=('--clim',)):
+    """argparse reads a value that starts with '-' as another option unless it is one negative
+    number, so `--clim -6,6` failed with "expected one argument". Join such a value to its option
+    (`--clim=-6,6`, the form that always worked)."""
+    out = list(argv)
+    i = 0
+    while i < len(out) - 1:
+        nxt = out[i + 1]
+        if out[i] in options and len(nxt) > 1 and nxt[0] == '-' and (nxt[1].isdigit() or nxt[1] == '.'):
+            out[i:i + 2] = [f"{out[i]}={nxt}"]
+        i += 1
+    return out
+
+
 def _explicit_options(parser, argv):
     """Track supplied options, including values equal to defaults and --flag=value."""
     supplied = set()
@@ -199,17 +213,18 @@ class Comicbrain:
 Comic = Comicbrain      # the class name before the package was renamed
 
 
-def cli(argv=None):
+def build_parser():
+    """The command-line parser and its `render` subparser (the docs tests check every documented
+    `comicbrain render` flag against it)."""
     import argparse
-    import sys
-    argv = list(sys.argv[1:] if argv is None else argv)
+    from .datasets import EXAMPLE_MAPS
     parser = argparse.ArgumentParser(description='Comicbrain neuroimaging figure composer')
     sub = parser.add_subparsers(dest='command')
 
     op = sub.add_parser('open', aliases=['show'],
                         help='Serve the interactive viewer locally; upload NIfTIs in the browser (Pyodide, no backend)')
     op.add_argument('nifti', nargs='*', help='(accepted for convenience but not loaded server-side; '
-                                             'drag NIfTIs into the browser — processing is in-browser now)')
+                                             'drag NIfTIs into the browser; processing is in-browser now)')
     op.add_argument('--port', type=int, default=8421)
 
     bk = sub.add_parser('bake', help='Bake template assets: the bundled fsaverage by default, OR a '
@@ -221,9 +236,12 @@ def cli(argv=None):
     bk.add_argument('--aseg-labels', default=None, help='JSON map {label_id: category} for the aseg')
     bk.add_argument('--space', default='custom', help='template space label (informational)')
 
-    pc = sub.add_parser('parcels', help='List or bake cortical parcellations for --borders')
-    pc.add_argument('action', choices=['list', 'bake'], nargs='?', default='list')
-    pc.add_argument('names', nargs='*', help='atlas names to bake (default: every shipped one)')
+    pc = sub.add_parser('parcels', help='List or bake cortical parcellations, or print the region names '
+                                        'a --parcel-values table uses')
+    pc.add_argument('action', choices=['list', 'bake', 'names'], nargs='?', default='list',
+                    help="list: the atlases; bake: build atlases; names ATLAS: one region name per line")
+    pc.add_argument('names', nargs='*', help='atlas names to bake (default: every shipped one), or the '
+                                             'one atlas whose region names to print')
 
     r = sub.add_parser('render', help='Render a custom multi-panel figure to PNG (headless)')
     r.add_argument('nifti', nargs='*',
@@ -239,6 +257,11 @@ def cli(argv=None):
                         '32k, incl. every CIFTI dscalar) use the bundled fs_LR mesh unresampled, '
                         'with NaN drawn in the no-data grey. A positional *.dscalar.nii is routed '
                         'here too. Repeat for several surface overlays. Volume overlays come first.')
+    r.add_argument('--example', action='append', default=None, metavar='NAME',
+                   choices=EXAMPLE_MAPS,
+                   help='add a bundled example map (a Neurosynth z map in MNI152 space) as a volume '
+                        'overlay after any positional maps: language, faces, default_network or '
+                        'addiction. Repeat for several. Needs no data of your own.')
     r.add_argument('--input-json', action='append', metavar='JSON',
                    help='ordered volume/surface/parcel descriptor; repeat in overlay order. '
                         'Use type+path for volumes, type+lh/rh (or type+cifti) for surfaces, type+path+atlas for parcels. '
@@ -268,7 +291,7 @@ def cli(argv=None):
     r.add_argument('--names', default=None, help='per-overlay colorbar labels, comma-separated')
     r.add_argument('--style', default=None, help='path to a saved style-preset JSON (deep-merged under the flags)')
     r.add_argument('--overlay-json', action='append', default=None,
-                   help='per-overlay style JSON (repeatable; the i-th binds overlay i) — the lossless escape hatch')
+                   help='per-overlay style JSON (repeatable; the i-th binds overlay i), the lossless escape hatch')
     r.add_argument('--width', type=int, default=None, help='output width px (default 1600, or the --spec canvas width)')
     r.add_argument('--height', type=int, default=None, help='output height px (default 1000, or the --spec canvas height)')
     r.add_argument('--scale', type=float, default=2, help='pixel ratio / supersampling (DPI)')
@@ -408,6 +431,13 @@ def cli(argv=None):
     r.add_argument('--colorbar-svg', action='store_true',
                    help='also write the colorbar legend as vector SVG (<out>_colorbars.svg)')
 
+    return parser, r
+
+
+def cli(argv=None):
+    import sys
+    argv = _attach_negative_values(sys.argv[1:] if argv is None else argv)
+    parser, r = build_parser()
     args = parser.parse_args(argv)
     supplied = _explicit_options(r, argv[1:]) if args.command == 'render' else set()
 
@@ -440,6 +470,13 @@ def cli(argv=None):
         out = WEB_DIR / 'data' / 'parcels'
         if args.action == 'bake':
             P.bake_parcellations(out, args.names or None)
+        elif args.action == 'names':
+            if len(args.names) != 1:
+                parser.error('parcels names takes one atlas, e.g. `comicbrain parcels names dk68`')
+            try:
+                print("\n".join(P.region_names(args.names[0], out)))
+            except ValueError as exc:
+                parser.error(str(exc))
         else:
             index_path = out / 'index.json'
             baked = json.loads(index_path.read_text())['atlases'] if index_path.exists() else {}
@@ -447,7 +484,7 @@ def cli(argv=None):
             for name, spec in P.ATLASES.items():
                 info = baked.get(name)
                 n = str(info['nparcels']) if info else '-'
-                print(f"{name:16s} {n:>8s}  {'yes' if info else 'no':5s}  {spec['source']} — {spec['license']}")
+                print(f"{name:16s} {n:>8s}  {'yes' if info else 'no':5s}  {spec['source']}; {spec['license']}")
             print("\nBake with:  comicbrain parcels bake <name> [<name> ...]"
                   "\nAtlases marked 'no' are not redistributable, so they are fetched from your own"
                   "\nFreeSurfer/MNE fsaverage install on demand rather than shipped with Comicbrain.")
@@ -466,6 +503,9 @@ def cli(argv=None):
                     parser.error('custom template recipe needs --template DIR')
             if template.get('kind') == 'none' and not args.template:
                 args.no_template = True
+            if args.example:
+                from .datasets import example_map
+                args.nifti = list(args.nifti) + [example_map(n) for n in args.example]
             input_maps = None
             if args.input_json:
                 if args.nifti or args.surface_map or args.parcel_values:

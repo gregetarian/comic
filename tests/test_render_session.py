@@ -6,7 +6,7 @@ from pathlib import Path
 from comicbrain.render import RenderSession, render_to_png, render_batch, build_layout
 
 ROOT = Path(__file__).resolve().parent.parent
-SPHERE = str(ROOT / "test_sphere.nii.gz")
+SPHERE = str(ROOT / "comicbrain" / "web" / "test_sphere.nii.gz")
 LAYOUT = build_layout("1x2", ["left_lateral", "dorsal"])
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

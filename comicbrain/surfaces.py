@@ -74,50 +74,6 @@ def mni305_to_mni152(vertices):
     return transformed[:, :3]
 
 
-def curvature_contours(vertices, faces, curvature, level=0.0):
-    """Extract line segments at curvature zero-crossings (gyral/sulcal boundaries).
-
-    Uses edge-based interpolation: for each triangle edge where curvature
-    crosses the level, interpolate the crossing point.
-
-    Parameters
-    ----------
-    vertices : ndarray, shape (n_vertices, 3)
-    faces : ndarray, shape (n_faces, 3)
-    curvature : ndarray, shape (n_vertices,)
-    level : float
-        Curvature level for contour extraction.
-
-    Returns
-    -------
-    segments : ndarray, shape (n_segments, 2, 3)
-        Pairs of 3D points forming line segments.
-    """
-    shifted = curvature - level
-    segments = []
-
-    for tri in faces:
-        vals = shifted[tri]
-        signs = np.sign(vals)
-
-        # Count sign changes — need exactly 2 crossing points for a segment
-        crossings = []
-        edges = [(0, 1), (1, 2), (2, 0)]
-        for i, j in edges:
-            if signs[i] != signs[j] and signs[i] != 0 and signs[j] != 0:
-                # Linear interpolation
-                t = vals[i] / (vals[i] - vals[j])
-                pt = vertices[tri[i]] * (1 - t) + vertices[tri[j]] * t
-                crossings.append(pt)
-
-        if len(crossings) == 2:
-            segments.append(crossings)
-
-    if not segments:
-        return np.empty((0, 2, 3))
-    return np.array(segments)
-
-
 def to_trimesh(vertices, faces, vertex_data=None):
     """Convert arrays to a trimesh.Trimesh, optionally attaching vertex data.
 

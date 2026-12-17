@@ -30,9 +30,9 @@ W, H, SCALE = 600, 400, 1
 
 # (name, nifti(s), grid, views, style) — small, deterministic, white background, no colorbar.
 JOBS = [
-    ("sphere_1x2", str(ROOT / "test_sphere.nii.gz"), "1x2",
+    ("sphere_1x2", str(ROOT / "comicbrain" / "web" / "test_sphere.nii.gz"), "1x2",
      ["left_lateral", "dorsal"], {}),
-    ("sphere_2x2", str(ROOT / "test_sphere.nii.gz"), "2x2",
+    ("sphere_2x2", str(ROOT / "comicbrain" / "web" / "test_sphere.nii.gz"), "2x2",
      ["left_lateral", "right_lateral", "dorsal", "anterior"], {}),
     ("multi_faces_language_1x2",
      [str(DEF / "faces.nii.gz"), str(DEF / "language.nii.gz")], "1x2",

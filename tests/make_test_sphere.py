@@ -1,6 +1,11 @@
-# %% Make a synthetic NIfTI sphere with radial gradient at MNI origin, 3mm res
+"""Remake comicbrain/web/test_sphere.nii.gz, the synthetic test map: a sphere of radius 15 mm at the
+MNI origin on the 3 mm MNI152 grid, with values falling linearly from 5 at the centre to 0 at the edge."""
+from pathlib import Path
+
 import numpy as np
 import nibabel as nib
+
+OUT = Path(__file__).resolve().parent.parent / "comicbrain" / "web" / "test_sphere.nii.gz"
 
 # MNI152 3mm grid
 voxsize = 3.0
@@ -33,7 +38,7 @@ mask = dist < radius_vox
 data[mask] = 5.0 * (1.0 - dist[mask] / radius_vox)
 
 img = nib.Nifti1Image(data, affine)
-nib.save(img, 'test_sphere.nii.gz')
+nib.save(img, str(OUT))
 
 n_active = mask.sum()
 print(f"Sphere: {n_active} voxels, peak={data.max():.1f}, voxsize={voxsize}mm, centre_vox={center_vox}")

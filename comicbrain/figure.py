@@ -1,19 +1,19 @@
 """The notebook / Python front-end — the third way to drive the one engine (alongside the
 browser and the standalone CLI), all over the same config + RenderSession.
 
-    import comicbrain as gb
-    fig = gb.render("zstat.nii.gz", views=["left_lateral", "dorsal"], grid="1x2", cmap="Reds")
+    import comicbrain as cb
+    fig = cb.render("zstat.nii.gz", views=["left_lateral", "dorsal"], grid="1x2", cmap="Reds")
     fig                      # renders INLINE in Jupyter / VSCode interactive (via _repr_png_)
     fig.save("figure.png")
 
     # several maps, per-overlay style (scalar = same for all, list = per overlay):
-    gb.render(["faces.nii.gz", "language.nii.gz"], cmap=["Reds", "YlGnBu"], threshold=[4.0, 2.3])
+    cb.render(["faces.nii.gz", "language.nii.gz"], cmap=["Reds", "YlGnBu"], threshold=[4.0, 2.3])
 
     # reproduce a browser Copy-CLI figure.json exactly:
-    gb.render_spec("figure.json", ["faces.nii.gz", "language.nii.gz"])
+    cb.render_spec("figure.json", ["faces.nii.gz", "language.nii.gz"])
 
     # iterate fast over one persistent browser:
-    s = gb.Scene(grid="1x3", views=["left_lateral","dorsal","right_lateral"])
+    s = cb.Scene(grid="1x3", views=["left_lateral","dorsal","right_lateral"])
     s.add("faces.nii.gz", cmap="Reds"); s.add("language.nii.gz", cmap="YlGnBu")
     s            # re-renders inline on each cell-eval, sub-second after warmup
 """

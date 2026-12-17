@@ -98,7 +98,7 @@ def bake(demo_nifti=None):
     shutil.copy2(PKG / "pipeline.py", WEB / "pyodide" / "pipeline.py")
 
     # demo overlay (instant landing render, no Pyodide) — run through the SAME pipeline
-    demo_nifti = Path(demo_nifti or (PKG.parent / "test_sphere.nii.gz"))
+    demo_nifti = Path(demo_nifti or (WEB / "test_sphere.nii.gz"))
     P.init_aseg(aseg_gz, (DATA / "aseg.json").read_text())
     meta = json.loads(P.process_nifti(str(demo_nifti), demo_nifti.name, 2.3))
     blob = bytearray()

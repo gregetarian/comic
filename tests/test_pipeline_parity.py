@@ -24,7 +24,7 @@ GT_MAXABS, GT_MAXCLU, GT_DIVERGING = 4.58, 81, False
 def test_pipeline_parity():
     aseg_gz = ROOT / 'comicbrain/web/data/aseg_uint8.bin.gz'
     aseg_json = ROOT / 'comicbrain/web/data/aseg.json'
-    nifti = ROOT / 'test_sphere.nii.gz'
+    nifti = ROOT / 'comicbrain' / 'web' / 'test_sphere.nii.gz'
 
     P.init_aseg(aseg_gz.read_bytes(), aseg_json.read_text())
     meta = json.loads(P.process_nifti(str(nifti), 'test_sphere.nii.gz', 2.3))

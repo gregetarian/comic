@@ -12,7 +12,7 @@ from comicbrain.render import prepare_render_dir
 
 
 def test_cli_render_uses_arrays():
-    nifti = ROOT / "test_sphere.nii.gz"
+    nifti = ROOT / "comicbrain" / "web" / "test_sphere.nii.gz"
     d = prepare_render_dir(str(nifti), threshold=2.3)
     try:
         data = d / "data"

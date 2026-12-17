@@ -139,7 +139,7 @@ def test_cerebellum_outline_is_one_closed_stroke(tmp_path):
             "style": {"outline": {"width": 6}},
             "render": {"width": 900, "height": 450, "pixelRatio": 1, "background": "#ffffff", "colorbar": False}}
     out = tmp_path / "cerebellum.png"
-    comicbrain.render_spec(spec, str(ROOT / "test_sphere.nii.gz")).save(out)
+    comicbrain.render_spec(spec, str(ROOT / "comicbrain" / "web" / "test_sphere.nii.gz")).save(out)
     im = np.asarray(Image.open(out).convert("L"))
     for name, panel in (("lateral", im[:, :450]), ("medial", im[:, 450:])):
         dark = panel < 128

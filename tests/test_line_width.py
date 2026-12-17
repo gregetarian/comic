@@ -49,7 +49,7 @@ def _render(tmp_path, rows, cols):
             "render": {"width": 400 * cols, "height": 300 * rows, "pixelRatio": 1,
                        "background": "#ffffff", "colorbar": False}}
     out = tmp_path / f"grid_{rows}x{cols}.png"
-    comicbrain.render_spec(spec, str(ROOT / "test_sphere.nii.gz")).save(out)
+    comicbrain.render_spec(spec, str(ROOT / "comicbrain" / "web" / "test_sphere.nii.gz")).save(out)
     return np.asarray(Image.open(out).convert("L"))
 
 
