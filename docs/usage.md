@@ -100,6 +100,12 @@ comicbrain parcels names schaefer400_7   # 7Networks_LH_Vis_1 ...
 comicbrain parcels list                  # every atlas, and whether it is installed
 ```
 
+FreeSurfer's own atlases (`aparc`, Destrieux `a2009s`, `aparc_sub`, `yeo7`, `yeo17`) and
+HCP-MMP1 (`hcpmmp1`) cannot be shipped, so `comicbrain parcels bake a2009s` builds one from an
+fsaverage subject on your machine. It looks in `$COMICBRAIN_FSAVERAGE`, then
+`$SUBJECTS_DIR/fsaverage` and `$FREESURFER_HOME/subjects/fsaverage`, and downloads MNE's copy
+of fsaverage only when none of them holds the atlas.
+
 ## Scripted rendering
 
 Until a packaged release is published, install from GitHub:

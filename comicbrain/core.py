@@ -486,8 +486,9 @@ def cli(argv=None):
                 n = str(info['nparcels']) if info else '-'
                 print(f"{name:16s} {n:>8s}  {'yes' if info else 'no':5s}  {spec['source']}; {spec['license']}")
             print("\nBake with:  comicbrain parcels bake <name> [<name> ...]"
-                  "\nAtlases marked 'no' are not redistributable, so they are fetched from your own"
-                  "\nFreeSurfer/MNE fsaverage install on demand rather than shipped with Comicbrain.")
+                  "\nAtlases marked 'no' are not redistributable, so they are baked on demand from your"
+                  "\nown fsaverage rather than shipped with Comicbrain: $COMICBRAIN_FSAVERAGE,"
+                  "\n$SUBJECTS_DIR/fsaverage or $FREESURFER_HOME/subjects/fsaverage, else MNE's copy.")
 
     elif args.command == 'render':
         try:

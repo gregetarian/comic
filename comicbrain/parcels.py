@@ -20,13 +20,15 @@ the corpus callosum when two atlases are compared.
 Licensing drives where each atlas comes from. Schaefer is MIT (CBIG) and ships in the repo.
 DK68 ships from the BSD-3-Clause ENIGMA Toolbox as an fsaverage5 label vector and is expanded
 to ico7 by nearest-neighbour using Comicbrain's baked fsaverage surface. FreeSurfer's own atlas files
-and Glasser are fetched on demand into the same directory and git-ignored.
+and Glasser are baked on demand, from a local FreeSurfer fsaverage when there is one and otherwise
+from MNE's copy, into the same directory and git-ignored.
 """
 
 from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
 import urllib.request
 from pathlib import Path
@@ -65,8 +67,9 @@ def _schaefer_entries():
     return out
 
 
-# `fs` entries come from the user's own MNE fsaverage download (mne.datasets.fetch_fsaverage),
-# so nothing non-redistributable is ever vendored into the repo.
+# `fs` entries come from the user's own fsaverage: a local FreeSurfer install, or MNE's download
+# (mne.datasets.fetch_fsaverage; see _fsaverage_label_dir), so nothing non-redistributable is ever
+# vendored into the repo.
 ATLASES = {
     **_schaefer_entries(),
     "dk68": {"label": "Desikan–Killiany (DK68)",
@@ -138,7 +141,34 @@ def _fetch(url):
         return r.read()
 
 
-def _fsaverage_label_dir():
+# Variables that name a local FreeSurfer fsaverage subject folder (the one holding label/ and
+# surf/). COMIC_FSAVERAGE is the name from before the package was renamed.
+FSAVERAGE_ENV = ("COMICBRAIN_FSAVERAGE", "COMIC_FSAVERAGE")
+
+
+def _local_fsaverage_dirs():
+    """Local fsaverage subject folders to try, in order: $COMICBRAIN_FSAVERAGE (or
+    $COMIC_FSAVERAGE), $SUBJECTS_DIR/fsaverage and $FREESURFER_HOME/subjects/fsaverage."""
+    env = os.environ
+    out = [Path(env[v]).expanduser() for v in FSAVERAGE_ENV if env.get(v)]
+    if env.get("SUBJECTS_DIR"):
+        out.append(Path(env["SUBJECTS_DIR"]).expanduser() / "fsaverage")
+    if env.get("FREESURFER_HOME"):
+        out.append(Path(env["FREESURFER_HOME"]).expanduser() / "subjects" / "fsaverage")
+    return out
+
+
+def _fsaverage_label_dir(annot=None):
+    """The label/ folder of the first fsaverage that holds lh.<annot>.annot and rh.<annot>.annot
+    (any label/ folder when `annot` is None). A local FreeSurfer install comes first
+    (_local_fsaverage_dirs), so a server with FreeSurfer needs no download; MNE's copy of
+    fsaverage (mne.datasets.fetch_fsaverage, downloaded on first use) is the fallback."""
+    def holds(d):
+        return d.is_dir() and (annot is None or all((d / f"{h}.{annot}.annot").is_file() for h in ("lh", "rh")))
+    for fs in _local_fsaverage_dirs():
+        for candidate in (fs / "label", fs / "fsaverage" / "label"):
+            if holds(candidate):
+                return candidate
     import mne
     fs = Path(mne.datasets.fetch_fsaverage(verbose=False))
     for candidate in (fs / "label", fs / "fsaverage" / "label"):
@@ -153,7 +183,7 @@ def _annot_paths(name, cache):
     if "inline" in spec:
         raise ValueError(f"{name} is bundled as compact labels and does not need an annot bake")
     if "fs" in spec:
-        d = _fsaverage_label_dir()
+        d = _fsaverage_label_dir(spec["fs"])
         return {h: d / f"{h}.{spec['fs']}.annot" for h in ("lh", "rh")}
     cache.mkdir(parents=True, exist_ok=True)
     out = {}

@@ -197,3 +197,49 @@ def test_spec_validates_parcellation_block():
     validate(_cfg({"parcellation": {"color": "#1a1a1a", "width": 2.0, "opacity": 1.0}}))
     with pytest.raises(ValueError, match="parcellation.width"):
         validate(_cfg({"parcellation": {"color": "#1a1a1a", "width": -1}}))
+
+
+def _fake_fsaverage(root, annots=("aparc.a2009s",)):
+    """An fsaverage subject folder holding empty lh/rh annot files (only the paths matter here)."""
+    label = root / "label"
+    label.mkdir(parents=True)
+    for a in annots:
+        for h in ("lh", "rh"):
+            (label / f"{h}.{a}.annot").write_bytes(b"")
+    return root
+
+
+def _no_local_fsaverage(monkeypatch):
+    for var in (*P.FSAVERAGE_ENV, "SUBJECTS_DIR", "FREESURFER_HOME"):
+        monkeypatch.delenv(var, raising=False)
+
+
+def test_freesurfer_atlases_bake_from_a_local_fsaverage_first(tmp_path, monkeypatch):
+    _no_local_fsaverage(monkeypatch)
+    local = _fake_fsaverage(tmp_path / "fs741" / "fsaverage")
+    monkeypatch.setenv("COMIC_FSAVERAGE", str(local))     # the name from before the rename
+    paths = P._annot_paths("a2009s", tmp_path / "cache")
+    assert paths == {h: local / "label" / f"{h}.aparc.a2009s.annot" for h in ("lh", "rh")}
+
+    newer = _fake_fsaverage(tmp_path / "other")
+    monkeypatch.setenv("COMICBRAIN_FSAVERAGE", str(newer))
+    assert P._annot_paths("a2009s", tmp_path / "cache")["lh"].parent == newer / "label"
+
+
+def test_local_fsaverage_search_order_and_fallback_to_mne(tmp_path, monkeypatch):
+    import sys
+    import types
+    _no_local_fsaverage(monkeypatch)
+    subjects = tmp_path / "subjects"
+    _fake_fsaverage(subjects / "fsaverage", annots=("aparc",))
+    monkeypatch.setenv("SUBJECTS_DIR", str(subjects))
+    _fake_fsaverage(tmp_path / "fshome" / "subjects" / "fsaverage", annots=("aparc", "aparc.a2009s"))
+    monkeypatch.setenv("FREESURFER_HOME", str(tmp_path / "fshome"))
+    # $SUBJECTS_DIR comes before $FREESURFER_HOME, but only for an atlas it holds.
+    assert P._fsaverage_label_dir("aparc") == subjects / "fsaverage" / "label"
+    assert P._fsaverage_label_dir("aparc.a2009s") == tmp_path / "fshome" / "subjects" / "fsaverage" / "label"
+    # An atlas no local fsaverage holds (HCP-MMP1 is not part of FreeSurfer) comes from MNE's copy.
+    mne_fs = _fake_fsaverage(tmp_path / "mne" / "fsaverage", annots=("HCPMMP1",))
+    fake = types.SimpleNamespace(datasets=types.SimpleNamespace(fetch_fsaverage=lambda verbose=False: str(mne_fs)))
+    monkeypatch.setitem(sys.modules, "mne", fake)
+    assert P._fsaverage_label_dir("HCPMMP1") == mne_fs / "label"
