@@ -309,9 +309,12 @@ void main(){
 // A faint fold's jump wavers about the threshold along its length, which would draw it as a row of
 // dashes. So folds have two thresholds, as an edge detector's hysteresis does: a jump of more than
 // FOLD_JUMP starts a line, and a weaker one, down to FOLD_JUMP_WEAK, only continues one. The mark
-// pass marks both, flagging the weak marks. A SEED pass (seedFrag) makes a strong mark weak unless
-// it belongs to a stretch the prune pass would keep, so only a line that would be drawn anyway can
-// start one. HYSTERESIS passes (hystFrag) then make a weak mark strong when it continues a strong
+// pass marks both, flagging the weak marks. A jump that clears FOLD_JUMP but does not stand out from
+// the depth steps beside it (FOLD_CREASE) is marked weak too: a steep, smooth slope seen nearly edge-on
+// clears the threshold in pixel after pixel, and starting lines there drew it as hatching. A SEED
+// pass (seedFrag) makes a strong mark weak unless it belongs to a strong stretch at least 2 R + 1 px
+// long, R = seedReach(line width), so a short fragment cannot start a line that the round brush would
+// draw as a blot. HYSTERESIS passes (hystFrag) then make a weak mark strong when it continues a strong
 // one within HYST_R px, each pass carrying a line HYST_R px further along its weak stretch, and the
 // prune pass drops the weak marks left over. A line thus runs on through a weak stretch for up to
 // twice the line width (hysteresisSteps), closing gaps up to twice that long; it never starts in one.
@@ -327,6 +330,9 @@ void main(){
 // Fraction of uThreshold (the depth change the four-tap test looked for across a line width) that
 // makes a jump between neighbouring pixels a fold, and the smaller fraction that continues one.
 const FOLD_JUMP = 0.25, FOLD_JUMP_WEAK = 0.125;
+// A jump starts a line only when it is more than FOLD_CREASE times the larger of the depth steps
+// just before and after it across the fold (see FOLD_THIN).
+const FOLD_CREASE = 2;
 // Widest reach of the stroke pass, in device px: strokes up to 2 × (this − 1.25) px thick.
 const MAX_STROKE_REACH = 24;
 // The marks target in MARK_TILE px tiles (tilesFrag): a tile is 1 where any of its pixels holds a mark.
@@ -337,6 +343,13 @@ const tileCount = (px) => Math.max(1, Math.ceil(px / MARK_TILE));
 const HYST_R = 2, MAX_HYST_STEPS = 16;
 // The prune pass keeps a mark with at least PRUNE_MIN marks of its kind within PRUNE_R px.
 const PRUNE_R = 3, PRUNE_MIN = 7;
+// The seed pass's reach R in device px: a fold starts only from at least 2 R + 1 strong marks within
+// R px, a stretch about 5 px longer than the line is wide. Up to a 2 px line this is the prune
+// pass's own rule (R = PRUNE_R); SEED_R_MAX bounds the search for very thick lines.
+const SEED_R_MAX = 8;
+function seedReach(lineWidth) {
+    return Math.min(SEED_R_MAX, Math.max(PRUNE_R, Math.ceil(0.5 * lineWidth) + 2));
+}
 /** How many hysteresis passes a fold `lineWidth` device px thick gets: enough to carry it twice
  *  its width along a weak stretch. */
 function hysteresisSteps(lineWidth) {
@@ -410,8 +423,12 @@ const REGION_SPECK = `
 // centre-3×3 index 4) towards its nearer neighbours, rounded to one of the 8 directions, d; the mark
 // stays unless the jump to the next pixel that way (d) or the jump to the centre from the next pixel
 // the other way (-d) is bigger. Ties keep the jump nearest the near side, so one mark is left.
+// `crease` says whether the jump J stands out from those two steps, Jn and Jf: J > FOLD_CREASE ×
+// max(Jn, Jf, 0). Where one surface hides another the depth leaps at one pixel, so J dwarfs the steps
+// beside it; on a steep, smooth slope the steps are all alike, and the mark may only continue a line.
 const FOLD_THIN = `
-bool thinnest(vec2 o, float v[25], bool c[25], float e[9], float jump) {
+bool thinnest(vec2 o, float v[25], bool c[25], float e[9], float jump, out bool crease) {
+    crease = true;
     if (length(o) < 0.1) return true;    // nearer on opposite sides: a sulcus a pixel wide
     float a = floor(atan(o.y, o.x) / 0.78539816 + 0.5) * 0.78539816;
     ivec2 d = ivec2(round(cos(a)), round(sin(a)));
@@ -421,6 +438,7 @@ bool thinnest(vec2 o, float v[25], bool c[25], float e[9], float jump) {
     int kN = (2 + d.y)*5 + 2 + d.x, kNN = (2 + 2*d.y)*5 + 2 + 2*d.x, kF = (2 - d.y)*5 + 2 - d.x;
     float Jn = (c[kN] && c[kNN]) ? eN - v[kNN] : 0.0;
     float Jf = c[kF] ? eF - e[4] : 0.0;
+    crease = J > ${FOLD_CREASE.toFixed(1)} * max(max(Jn, Jf), 0.0);
     return !(Jn >= J || Jf > J);
 }`;
 
@@ -573,12 +591,13 @@ void main(){
                 b += halfway; nb += 1.0; big = max(big, e[4] - n);
             }
         }
-        ${fold ? `if (nb > 0.0 && thinnest(b / nb, v, c, e, jump) && !onBlank(v, c, px)) {
+        ${fold ? `bool crease = true;     // set by thinnest: whether this jump may start a line
+        if (nb > 0.0 && thinnest(b / nb, v, c, e, jump, crease) && !onBlank(v, c, px)) {
             // A hidden parcel edge (2) is flagged in A with B = 0, so it cannot share a pixel with
             // a silhouette mark; the silhouette is drawn there anyway.
             int kind = landmarkFold(px, e, c, jump);
             if (kind == 1 || (kind == 2 && ns == 0.0)) {
-                o.rg = encBorder(b / nb, big > strong);
+                o.rg = encBorder(b / nb, big > strong && crease);
                 if (kind == 2) o.a = 0.5;
             }
         }` : `if (nb > 0.0) o.rg = encBorder(b / nb, true);`}${fold ? `
@@ -662,12 +681,13 @@ void main(){
     gl_FragColor = vec4(uColor, s*uOpacity);
 }`;
 
-// The seed pass, after the mark pass (folds only; see "Stroked outlines"): a strong border mark that
-// the prune pass would drop (fewer than PRUNE_MIN strong marks within PRUNE_R px) becomes weak. A
-// fundus mark needs a longer strong stretch, SULC_SEED_MIN strong marks within SULC_SEED_R px.
-// Hidden parcel edges (MARK_CODE) count only one another, and the other marks only one another.
+// The seed pass, after the mark pass (folds only; see "Stroked outlines"): a strong border mark with
+// fewer than 2 R + 1 strong marks within R px becomes weak, R = uSeedR = seedReach(line width), so a
+// thicker line needs a longer strong stretch to start. A fundus mark needs SULC_SEED_MIN strong marks
+// within SULC_SEED_R px. Hidden parcel edges (MARK_CODE) count only one another, and the other marks
+// only one another.
 const seedFrag = `
-uniform sampler2D tMarks; uniform vec4 uPanelRect;
+uniform sampler2D tMarks; uniform vec4 uPanelRect; uniform int uSeedR;
 ${MARK_CODE}
 void main(){
     ivec2 P = ivec2(floor(gl_FragCoord.xy));
@@ -685,13 +705,13 @@ void main(){
             }
             if (n < ${SULC_SEED_MIN}) m.r -= 127.0 / 255.0;
         } else {
-            for (int j = -${PRUNE_R}; j <= ${PRUNE_R}; j++) for (int i = -${PRUNE_R}; i <= ${PRUNE_R}; i++) {
+            for (int j = -uSeedR; j <= uSeedR; j++) for (int i = -uSeedR; i <= uSeedR; i++) {
                 ivec2 q = P + ivec2(i, j);
                 if (q.x < lo.x || q.y < lo.y || q.x > hi.x || q.y > hi.y) continue;
                 vec4 t = texelFetch(tMarks, q, 0);
                 if (strongBorder(t.r) && edgeMark(t) == edge) n++;
             }
-            if (n < ${PRUNE_MIN}) m.r -= 127.0 / 255.0;     // codes 128..254 (strong) to 1..127 (weak)
+            if (n < 2 * uSeedR + 1) m.r -= 127.0 / 255.0;     // codes 128..254 (strong) to 1..127 (weak)
         }
     }
     gl_FragColor = m;
@@ -961,17 +981,17 @@ export class OutlinePass {
             this.marksScene.add(new THREE.Mesh(this.quad.geometry, this.marksMaterial));
             // The hysteresis and prune passes ping-pong between the two targets (renderMarks).
             this.prunedTarget = this.marksTarget.clone();
-            const pass = (fragmentShader) => {
+            const pass = (fragmentShader, uniforms = {}) => {
                 const material = new THREE.ShaderMaterial({
                     vertexShader: screenQuadVert, fragmentShader,
                     depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-                    uniforms: { tMarks: { value: null }, uPanelRect: u.uPanelRect },
+                    uniforms: { tMarks: { value: null }, uPanelRect: u.uPanelRect, ...uniforms },
                 });
                 const scene = new THREE.Scene();
                 scene.add(new THREE.Mesh(this.quad.geometry, material));
                 return [material, scene];
             };
-            [this.seedMaterial, this.seedScene] = pass(seedFrag);
+            [this.seedMaterial, this.seedScene] = pass(seedFrag, { uSeedR: { value: PRUNE_R } });
             [this.hystMaterial, this.hystScene] = pass(hystFrag);
             [this.pruneMaterial, this.pruneScene] = pass(pruneFrag);
             // The tiles pass (tilesFrag) writes one pixel per MARK_TILE × MARK_TILE tile of the marks.
@@ -1049,16 +1069,19 @@ export class OutlinePass {
     /** The mark, seed, hysteresis and prune passes for one panel (same units as update()), into the
      *  marks targets at the panel's own place on the canvas; the stroke pass then reads the last of
      *  them. With a scissor, only the marks that strokes inside it can reach: each pass reads a few px
-     *  around each mark (PRUNE_R, HYST_R), so the passes run that much further out than the strokes. */
+     *  around each mark (seedReach, HYST_R, PRUNE_R), so the passes run that much further out than the
+     *  strokes. */
     renderMarks(x, y, w, h, scissor) {
         const r = this.renderer, pr = r.getPixelRatio(), u = this.outlineMaterial.uniforms;
         // Where three.js puts the viewport (it rounds the device-px rectangle).
         u.uPanelRect.value.set(Math.round(x * pr), Math.round(y * pr), Math.round(w * pr), Math.round(h * pr));
         const fold = this.marks === 'fold';
         const steps = fold ? hysteresisSteps(u.uLineWidth.value) : 0;
+        const seedR = seedReach(u.uLineWidth.value);
+        if (fold) this.seedMaterial.uniforms.uSeedR.value = seedR;
         let sx = x, sy = y, sw = w, sh = h;
         if (scissor) {
-            const reads = (fold ? Math.max(PRUNE_R, SULC_SEED_R) + steps * HYST_R : 0) + PRUNE_R;
+            const reads = (fold ? Math.max(seedR, SULC_SEED_R) + steps * HYST_R : 0) + PRUNE_R;
             const pad = (0.5 * u.uLineWidth.value + reads + 4) / pr;   // device px → CSS px
             sx = Math.max(x, scissor.x - pad); sy = Math.max(y, scissor.y - pad);
             sw = Math.min(x + w, scissor.x + scissor.w + pad) - sx;

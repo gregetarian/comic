@@ -243,19 +243,25 @@ fail the depth test. Both faces of a translucent blob are drawn, so at opacity a
 1 - (1 - a)^2 of what lies behind it: 64% at an opacity of 0.4.
 
 Screen-space passes draw cortical folds, anatomical lines, voxel edges and the outer
-silhouette. These line sets can be styled independently. A cortical line lies on the
-surface nearest the viewer, so it is drawn over any blob behind that surface, including a
-blob seen through the glass cortex. A blob hides the line only where it lies more than
-3 mm in front of the surface, about the thickness of the cortical ribbon: the threshold
-surface of a smoothed map extends a millimetre or two beyond the grey matter that holds
-it, and the template surface and the volume do not agree to the millimetre. The
-`outline.overVoxelOpacity` setting sets the strength of a line under a blob in front
-(0 by default, which hides it). A blob's own outline is hidden where another overlay lies
-in front of it. Translucent overlays are left out of this test, so an opaque overlay inside a
-translucent one keeps its outline: one map loaded twice, at a strict threshold with an outline
-and at a lenient threshold with an opacity below 1, shows the values between the two thresholds
-around the outlined regions. The optional depth veil fades deeper voxels towards a selected
-colour without changing their source values.
+silhouette. These line sets can be styled independently. A cortical fold line follows a
+depth step, a jump in depth between neighbouring pixels where one part of the surface hides
+another. A line starts only where the jump stands out from the slope around it, at more than
+twice the depth step between the next pair of pixels on either side, and only along a run of
+such jumps about five pixels longer than the line is wide; it then continues through weaker
+steps. Across a steep but smooth slope seen nearly edge-on the depth changes by similar
+amounts at every pixel, so such a slope can only extend a line that starts elsewhere. A
+cortical line lies on the surface nearest the viewer, so it is drawn over any blob behind
+that surface, including a blob seen through the glass cortex. A blob hides the line only
+where it lies more than 3 mm in front of the surface, about the thickness of the cortical
+ribbon: the threshold surface of a smoothed map extends a millimetre or two beyond the grey
+matter that holds it, and the template surface and the volume do not agree to the
+millimetre. The `outline.overVoxelOpacity` setting sets the strength of a line under a blob
+in front (0 by default, which hides it). A blob's own outline is hidden where another
+overlay lies in front of it. Translucent overlays are left out of this test, so an opaque
+overlay inside a translucent one keeps its outline: one map loaded twice, at a strict
+threshold with an outline and at a lenient threshold with an opacity below 1, shows the
+values between the two thresholds around the outlined regions. The optional depth veil fades
+deeper voxels towards a selected colour without changing their source values.
 
 On a very inflated surface the sulci are opened out into shallow valleys, so the cortical
 lines follow the sulcal fundi. Each vertex's sulcal depth is the distance it moved outward

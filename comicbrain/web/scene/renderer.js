@@ -22,7 +22,7 @@ import { peakMarchParams } from '../core/peak.js?v=peak-v1';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=crisp-v1';
 import { regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=speed-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=crease-v1';
 import { sulcalField } from '../core/sulci.js?v=vinfl-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
