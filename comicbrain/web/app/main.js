@@ -19,13 +19,13 @@ import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
 import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=vinfl-v3';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=thr-v1';
-import { createEngine } from '../scene/renderer.js?v=thr-v1';
+import { createEngine } from '../scene/renderer.js?v=speed-v1';
 import { createColorbar } from '../controls/colorbar.js?v=vinfl-v3';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
 import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=vinfl-v3';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
-import { exportSpinGif } from '../controls/gif-export.js?v=dk68-v1';
+import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
 import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=fslr-v2';
 import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v2';
 import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex } from '../core/parcel-values.js?v=fslr-v2';
@@ -381,9 +381,13 @@ async function runHeadless() {
     const lv = config.layout.view;
     if (lv && lv.s != null && (lv.s !== 1 || lv.cx != null || lv.cy != null)) engine.setView(lv);
     document.getElementById('loading').style.display = 'none';
-    for (let i = 0; i < 4; i++) { engine.renderFrame(); colorbar?.update(); }
+    // One frame is the figure: renderFrame keeps nothing from one frame to the next (each panel's
+    // depth and line targets are drawn before they are read), so a second frame repeats the first
+    // pixel for pixel, and on a machine without a GPU each frame of a large figure takes seconds.
+    engine.renderFrame();
+    for (let i = 0; i < 4; i++) colorbar?.update();
     requestAnimationFrame(() => {
-        engine.renderFrame(); colorbar?.update();
+        colorbar?.update();
         requestAnimationFrame(() => { window.__GB_DONE__ = true; });
     });
     window.__engine = () => engine;
@@ -400,7 +404,7 @@ async function runHeadless() {
         for (let i = 0; i < panels.length; i++) {
             panels[i].rotate = { ...(panels[i].rotate || {}), yaw: __orbitBase[i] + yawDeg };
         }
-        for (let k = 0; k < 3; k++) engine.renderFrame();
+        engine.renderFrame();
     };
 }
 
@@ -896,6 +900,20 @@ async function setParcellationUI({ enabled, atlas, mask }) {
     }
 }
 
+// The interactive viewer draws a frame only when the figure may have changed (see the loop in
+// init): engineChanged is set by every engine call that can change what it draws (watchEngine).
+let engineChanged = true;
+const ENGINE_READS = new Set(['renderFrame', 'getPanelRects', 'getPanelContentRects', 'getPanelDesignRects',
+    'getPanelContentAABB', 'getPanelView', 'getView', 'getParcellation', 'getSurfaceVariants']);
+function watchEngine(e) {
+    for (const [name, f] of Object.entries(e)) {
+        if (typeof f !== 'function' || ENGINE_READS.has(name)) continue;
+        e[name] = (...args) => { engineChanged = true; return f(...args); };
+    }
+    engineChanged = true;
+    return e;
+}
+
 /** Dispose the old engine and recreate it for the current overlay set. */
 function rebuild() {
     // Preserve the user's whole-canvas zoom/pan across rebuilds (overlay add/remove,
@@ -923,6 +941,7 @@ function rebuild() {
     };
     engine = createEngine({ renderer, width: canvas.clientWidth || 1, height: canvas.clientHeight || 1, sceneModel, colormaps, config,
                             onMissingSurface: loadMissingSurface });
+    if (!state.isHeadless) watchEngine(engine);
     // Re-attach the anatomy cut-cap volume after a rebuild (the engine is recreated fresh);
     // the volume asset itself is cached, so this is just a texture rebind, not a re-fetch.
     if ((config.style.sliceAnatomy || config.style.cutOverlay?.enabled) && anatomyVol) engine.setAnatomyVolume(anatomyVol);
@@ -1124,7 +1143,22 @@ function startLoopAndResize() {
     container.addEventListener('pointerup', endPan);
     container.addEventListener('pointercancel', endPan);
 
-    (function loop() { requestAnimationFrame(loop); engine.renderFrame(); colorbar?.update(); fcEditor?.reposition(); })();
+    // Draw a frame when the figure may have changed: after an engine call that changes it
+    // (watchEngine), when its settings change (a Free Canvas drag, an Ask AI reply), and for a
+    // second after any input. An idle viewer then leaves the GPU, or the CPU of a machine without
+    // one, free. The Free Canvas frames still follow every animation frame (hover, drags).
+    let lastInput = performance.now(), drawnKey = null;
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'input', 'change', 'click'])
+        window.addEventListener(type, () => { lastInput = performance.now(); }, { capture: true, passive: true });
+    (function loop() {
+        requestAnimationFrame(loop);
+        const key = `${canvas.width}x${canvas.height} ${JSON.stringify(config)}`;
+        if (engineChanged || key !== drawnKey || performance.now() - lastInput < 1000) {
+            engineChanged = false; drawnKey = key;
+            engine.renderFrame(); colorbar?.update();
+        }
+        fcEditor?.reposition();
+    })();
     window.__engine = () => engine;   // debug handle
     // The tight content bbox in CSS px (used by `comicbrain render --crop content` to
     // screenshot just the brains; computed at the default view, so it's reproducible).

@@ -125,8 +125,9 @@ def load_spec(path):
 
 # Milliseconds one render attempt may wait for the page to finish drawing, for a figure of up to
 # DEFAULT_PIXELS output pixels (1600 x 1000 at scale 2). Headless Chromium draws in software, on one
-# thread, and its time grows with the pixel count (the line passes work per output pixel): a
-# 2400 x 1500 canvas at scale 2 with four overlays took 140 s. Larger figures get proportionally longer.
+# thread, and its time grows with the pixel count (the line passes work per output pixel). Such a
+# figure usually renders in well under a minute, so the default leaves headroom for a busy machine;
+# larger figures get proportionally longer.
 BASE_TIMEOUT_MS = 120000
 DEFAULT_PIXELS = 1600 * 1000 * 2 * 2
 
@@ -134,6 +135,13 @@ DEFAULT_PIXELS = 1600 * 1000 * 2 * 2
 def render_timeout_ms(width, height, scale):
     """The default wait for one render attempt of a width x height canvas at `scale`."""
     return int(BASE_TIMEOUT_MS * max(1.0, width * height * scale * scale / DEFAULT_PIXELS))
+
+
+def _shoot(page, clip, transparent, timeout_ms):
+    """A screenshot of `clip` (CSS px) on the finished page. An element screenshot would first wait
+    for the element to hold still over two animation frames, and on a busy machine without a GPU
+    that wait and the capture of a large figure can outlast Playwright's default 30 s."""
+    return page.screenshot(omit_background=transparent, clip=clip, timeout=timeout_ms)
 
 
 # --- background static server --------------------------------------------
@@ -401,11 +409,9 @@ class RenderSession:
                     if transparent:
                         page.evaluate("() => { for (const s of ['html','body','#viewer']) { const e = document.querySelector(s); if (e) e.style.background = 'transparent'; } }")
                     bbox = page.evaluate("window.__contentBBox && window.__contentBBox()") if crop == "content" else None
-                    if bbox:
-                        brain = page.screenshot(omit_background=transparent,
-                                                clip={"x": bbox["x"], "y": bbox["y"], "width": bbox["w"], "height": bbox["h"]})
-                    else:
-                        brain = page.locator("#viewer").screenshot(omit_background=transparent)
+                    clip = ({"x": bbox["x"], "y": bbox["y"], "width": bbox["w"], "height": bbox["h"]} if bbox
+                            else page.locator("#viewer").bounding_box())
+                    brain = _shoot(page, clip, transparent, timeout_ms)
                     cbar = None
                     if colorbar:
                         # Reveal the bars on an opaque white strip so a multi-bar legend screenshots clean.
@@ -414,7 +420,7 @@ class RenderSession:
                         page.wait_for_timeout(60)
                         bar = page.locator('.colorbar')
                         if bar.count() and bar.bounding_box():
-                            cbar = bar.screenshot()
+                            cbar = bar.screenshot(timeout=timeout_ms)
                     break   # success
                 except RuntimeError:
                     raise   # deterministic viewer error — don't retry
@@ -486,7 +492,7 @@ class RenderSession:
                 for yaw in yaws:
                     page.evaluate(f"window.__GB_orbit({float(yaw)})")
                     page.wait_for_timeout(15)   # let the in-place re-render settle before the shot
-                    out.append(page.locator("#viewer").screenshot(omit_background=transparent))
+                    out.append(_shoot(page, page.locator("#viewer").bounding_box(), transparent, timeout_ms))
             finally:
                 page.close()
         finally:

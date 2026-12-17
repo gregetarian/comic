@@ -329,6 +329,10 @@ void main(){
 const FOLD_JUMP = 0.25, FOLD_JUMP_WEAK = 0.125;
 // Widest reach of the stroke pass, in device px: strokes up to 2 × (this − 1.25) px thick.
 const MAX_STROKE_REACH = 24;
+// The marks target in MARK_TILE px tiles (tilesFrag): a tile is 1 where any of its pixels holds a mark.
+// A stroke's reach (up to 2 MAX_STROKE_REACH + 1 px across) spans at most MAX_TILE_SPAN tiles.
+const MARK_TILE = 8, MAX_TILE_SPAN = Math.floor(2 * MAX_STROKE_REACH / MARK_TILE) + 2;
+const tileCount = (px) => Math.max(1, Math.ceil(px / MARK_TILE));
 // Hysteresis: each pass carries a fold HYST_R px further along a weak stretch.
 const HYST_R = 2, MAX_HYST_STEPS = 16;
 // The prune pass keeps a mark with at least PRUNE_MIN marks of its kind within PRUNE_R px.
@@ -540,6 +544,8 @@ ${AT}
 ${MARK_CODE}
 ${fold ? FOLD_THIN + FOLD_BLANK + SULC_MARK + LANDMARK_FOLD : ''}
 void main(){
+    // Only a pixel on the surface gets a mark (everything below is under c[12]): skip the rest.
+    if (at(vec2(0.0)).g <= 0.5) { gl_FragColor = vec4(0.0); return; }
     vec2 px = 1.0/uPanelPx;              // one panel pixel, across and up
     float v[25]; bool c[25];             // the 5×5 neighbourhood: ${fold ? 'depth' : 'region key'} and coverage
     for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) {
@@ -591,7 +597,7 @@ void main(){
 // hidden or scaled by uOverVoxelAlpha, one under a hard occluder is hidden, and one in front of a
 // voxel (a cortex line over a blob seen through the glass) is drawn in full.
 const strokeFrag = `
-uniform sampler2D tDepth, tMarks; uniform vec2 uPanelPx; uniform vec4 uPanelRect;
+uniform sampler2D tDepth, tMarks, tTiles; uniform vec2 uPanelPx; uniform vec4 uPanelRect;
 uniform float uLineWidth, uOpacity; uniform vec3 uColor;
 uniform sampler2D uClipDepth; uniform float uClipApply, uOverVoxelAlpha, uVoxelTol, uBgMode;
 varying vec2 vUv;
@@ -604,6 +610,18 @@ void main(){
     int R = int(min(ceil(reach), ${MAX_STROKE_REACH}.0));
     ivec2 P = ivec2(floor(gl_FragCoord.xy));
     ivec2 lo = ivec2(uPanelRect.xy), hi = ivec2(uPanelRect.xy + uPanelRect.zw) - 1;
+    // Most pixels are far from every line. Where no tile within reach holds a mark (tilesFrag), the
+    // search below would find none and the stroke would be 0, so it is skipped with that result.
+    ivec2 t0 = max(P - R, lo) / ${MARK_TILE}, t1 = min(P + R, hi) / ${MARK_TILE};
+    bool near = false;
+    for (int j = 0; j < ${MAX_TILE_SPAN}; j++) {
+        if (t0.y + j > t1.y) break;
+        for (int i = 0; i < ${MAX_TILE_SPAN}; i++) {
+            if (t0.x + i > t1.x) break;
+            if (texelFetch(tTiles, t0 + ivec2(i, j), 0).r > 0.0) near = true;
+        }
+    }
+    if (!near) { gl_FragColor = vec4(uColor, 0.0); return; }
     float dB2 = 1e8, dS2 = 1e8;          // squared distance to the nearest border / silhouette mark
     for (int y = 0; y <= ${2 * MAX_STROKE_REACH}; y++) {
         int dy = y - R;
@@ -745,6 +763,22 @@ void main(){
     gl_FragColor = m;
 }`;
 
+// The tiles pass, after the prune pass: one pixel per MARK_TILE × MARK_TILE tile of the marks target,
+// 1 where any pixel of the tile holds a border or silhouette mark. The stroke pass reads these first.
+const tilesFrag = `
+uniform sampler2D tMarks;
+void main(){
+    ivec2 S = textureSize(tMarks, 0), T0 = ivec2(floor(gl_FragCoord.xy)) * ${MARK_TILE};
+    float hit = 0.0;
+    for (int j = 0; j < ${MARK_TILE}; j++) for (int i = 0; i < ${MARK_TILE}; i++) {
+        ivec2 q = T0 + ivec2(i, j);
+        if (q.x >= S.x || q.y >= S.y) continue;
+        vec4 m = texelFetch(tMarks, q, 0);
+        if (m.r > 0.0 || m.b > 0.0) hit = 1.0;
+    }
+    gl_FragColor = vec4(hit);
+}`;
+
 /** Threshold-aware depth material — discards voxels below the live threshold so
  *  the voxel edge outline recomputes on the fly. Bound to shared voxel uniforms.
  *
@@ -868,6 +902,7 @@ export class OutlinePass {
             uniforms: {
                 tDepth: { value: this.depthTarget.texture },
                 tMarks: { value: null },
+                tTiles: { value: null },     // the stroke pass's map of tiles with marks (tilesFrag)
                 // The current panel's size in device px (set by update()); the shaders step in it.
                 uPanelPx: { value: new THREE.Vector2(pw, ph) },
                 // mm of the scene per device px in the current panel (set by update()), for the
@@ -939,13 +974,28 @@ export class OutlinePass {
             [this.seedMaterial, this.seedScene] = pass(seedFrag);
             [this.hystMaterial, this.hystScene] = pass(hystFrag);
             [this.pruneMaterial, this.pruneScene] = pass(pruneFrag);
+            // The tiles pass (tilesFrag) writes one pixel per MARK_TILE × MARK_TILE tile of the marks.
+            this.tilesTarget = new THREE.WebGLRenderTarget(tileCount(pw), tileCount(ph), {
+                minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false,
+            });
+            this.tilesMaterial = new THREE.ShaderMaterial({
+                vertexShader: screenQuadVert, fragmentShader: tilesFrag,
+                depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+                uniforms: { tMarks: { value: null } },
+            });
+            this.tilesScene = new THREE.Scene();
+            this.tilesScene.add(new THREE.Mesh(this.quad.geometry, this.tilesMaterial));
+            u.tTiles.value = this.tilesTarget.texture;
         }
     }
 
     setSize(width, height) {
         const pw = Math.round(width * this.pr), ph = Math.round(height * this.pr);
         this.depthTarget.setSize(pw, ph);
-        if (this.marksTarget) { this.marksTarget.setSize(pw, ph); this.prunedTarget.setSize(pw, ph); }
+        if (this.marksTarget) {
+            this.marksTarget.setSize(pw, ph); this.prunedTarget.setSize(pw, ph);
+            this.tilesTarget.setSize(tileCount(pw), tileCount(ph));
+        }
     }
 
     /** Refresh only this layer's depth field. Used when another line pass must decide ownership
@@ -1032,6 +1082,17 @@ export class OutlinePass {
         }
         run(this.pruneMaterial, this.pruneScene);
         u.tMarks.value = src.texture;
+        // The tiles over the region the passes above wrote (tilesFrag). Tiles on its rim also take in
+        // marks from outside it, which can only make the stroke pass search where it need not.
+        const rx = Math.round(sx * pr), ry = Math.round(sy * pr);
+        const tx0 = Math.floor(rx / MARK_TILE), ty0 = Math.floor(ry / MARK_TILE);
+        const tx1 = Math.ceil((rx + Math.round(sw * pr)) / MARK_TILE), ty1 = Math.ceil((ry + Math.round(sh * pr)) / MARK_TILE);
+        this.tilesMaterial.uniforms.tMarks.value = src.texture;
+        r.setRenderTarget(this.tilesTarget);
+        r.setViewport(0, 0, this.tilesTarget.width / pr, this.tilesTarget.height / pr);
+        r.setScissor(tx0 / pr, ty0 / pr, (tx1 - tx0) / pr, (ty1 - ty0) / pr);
+        r.setScissorTest(true);
+        r.render(this.tilesScene, this.quadCamera);
         r.setScissorTest(false);
         r.setRenderTarget(null);
     }
@@ -1046,6 +1107,7 @@ export class OutlinePass {
             this.marksTarget.dispose(); this.prunedTarget.dispose();
             this.marksMaterial.dispose(); this.seedMaterial.dispose();
             this.hystMaterial.dispose(); this.pruneMaterial.dispose();
+            this.tilesTarget.dispose(); this.tilesMaterial.dispose();
         }
     }
 }

@@ -28,7 +28,7 @@ export async function exportSpinGif({ engine, config, canvas, frames = 48, degre
     const grabs = [];
     for (let i = 0; i < frames; i++) {
         setYaw(degrees * i / frames);
-        engine.renderFrame(); engine.renderFrame();           // settle the rotation-invariant re-framing
+        engine.renderFrame();
         ctx.fillStyle = background; ctx.fillRect(0, 0, W, H);  // GIF has no real alpha → flat background
         ctx.drawImage(canvas, 0, 0, W, H);
         grabs.push(ctx.getImageData(0, 0, W, H).data);

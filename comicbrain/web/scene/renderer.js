@@ -22,7 +22,7 @@ import { peakMarchParams } from '../core/peak.js?v=peak-v1';
 import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
 import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=crisp-v1';
 import { regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=edge-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=speed-v1';
 import { sulcalField } from '../core/sulci.js?v=vinfl-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
@@ -1241,6 +1241,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             const overVoxelAlpha = !trueDepthLines && config.style.outline.overVoxels
                 ? (config.style.outline.overVoxelOpacity ?? 1.0) : 0.0;
 
+            // Whether this panel's cortex marks are made (by the fold or the hidden-edge pass), so a
+            // later cortex pass can stroke them again (restroke) without remaking them.
+            let cortexMarked = false;
             // Fold/depth lines. When a separately styled silhouette follows, these passes omit
             // background-touching edges so the contour is not drawn twice.
             if (op.folds) {
@@ -1253,6 +1256,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
                 ou.uBgMode.value = op.foldBgMode;
                 cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                cortexMarked = true;
 
                 if (showsAnatomy) {
                     const au = anatomyOutline.outlineMaterial.uniforms;
@@ -1286,8 +1290,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
                 ou.uBgMode.value = 3.0;
-                if (op.folds) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
+                if (cortexMarked) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
                 else cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                cortexMarked = true;
                 ou.uOpacity.value = 1.0;
             }
 
@@ -1303,7 +1308,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
                 ou.uBgMode.value = 2.0;
-                cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                // The silhouette stroke reads only the silhouette marks (B and A), which no pass after
+                // the mark pass changes and no line width sets, so the marks above serve it as made.
+                if (cortexMarked) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
+                else cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
 
                 if (showsAnatomy) {
                     const au = anatomyOutline.outlineMaterial.uniforms;
