@@ -65,9 +65,9 @@ comicbrain render maps/language.nii.gz maps/default_mode.nii.gz maps/faces.nii.g
 ### Python
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-gb.render_spec(
+cb.render_spec(
     "figure.json",
     ["maps/language.nii.gz", "maps/default_mode.nii.gz", "maps/faces.nii.gz"],
 ).save("figures/networks.png")
@@ -127,9 +127,9 @@ volumes, `--surface-map` or `--parcel-values` in one command.
 The Python equivalent takes the same ordered descriptions:
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-gb.render_spec("figure.json", [
+cb.render_spec("figure.json", [
     {"type": "surface", "lh": "maps/lh.effect.func.gii",
      "rh": "maps/rh.effect.func.gii", "name": "Effect"},
     {"type": "volume", "path": "maps/language.nii.gz", "name": "Language"},
@@ -165,7 +165,7 @@ larger batch, reuse one browser process from Python so Chromium starts only once
 
 ```python
 from pathlib import Path
-import comicbrain as gb
+import comicbrain as cb
 
 jobs = {
     "subject-01": ["maps/sub-01_language.nii.gz", "maps/sub-01_dmn.nii.gz"],
@@ -174,9 +174,9 @@ jobs = {
 }
 
 Path("figures").mkdir(exist_ok=True)
-with gb.RenderSession() as session:
+with cb.RenderSession() as session:
     for name, volumes in jobs.items():
-        gb.render_spec(
+        cb.render_spec(
             "figure.json",
             volumes,
             out=f"figures/{name}.png",

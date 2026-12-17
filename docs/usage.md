@@ -91,18 +91,27 @@ bare bilateral names such as `bankssts`, or hemisphere-qualified forms such as
 `lh_bankssts`, `rh_bankssts`, `bankssts-lh` and `bankssts-rh`.
 
 A row count alone cannot distinguish the 7- and 17-network Schaefer variants, so Comicbrain asks
-when names do not resolve the ambiguity. Unmatched region names are errors.
+when names do not resolve the ambiguity. Unmatched region names are errors. To see the names an
+atlas accepts, print them one per line:
+
+```bash
+comicbrain parcels names dk68            # lh_bankssts ... rh_insula
+comicbrain parcels names schaefer400_7   # 7Networks_LH_Vis_1 ...
+comicbrain parcels list                  # every atlas, and whether it is installed
+```
 
 ## Scripted rendering
 
-Until a packaged release is published, install from a source checkout:
+Until a packaged release is published, install from GitHub:
 
 ```bash
-git clone https://github.com/gregetarian/comic
-cd comic
-python -m pip install -e ".[render]"
+python -m pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"
 python -m playwright install chromium
 ```
+
+For development, install an editable checkout instead (`git clone`, then
+`python -m pip install -e ".[render,dev]"`). `comicbrain render --example language -o test.png`
+checks the installation with a bundled map.
 
 Playwright launches headless Chromium, captures the Three.js canvas and closes it.
 Reuse a render session for large batches so Chromium starts only once.
@@ -134,9 +143,9 @@ are separate by default and can also be exported as SVG.
 ### Python and notebooks
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-fig = gb.render(
+fig = cb.render(
     "zstat.nii.gz",
     views=["left_lateral", "dorsal", "right_lateral"],
     grid="1x3",
@@ -148,7 +157,7 @@ fig.save("figure.png")
 ```
 
 Evaluating `fig` displays it inline in Jupyter or VS Code. Inputs may be paths, in-memory
-nibabel images, or `(array, affine)` pairs. Use one `gb.RenderSession()` for repeated output.
+nibabel images, or `(array, affine)` pairs. Use one `cb.RenderSession()` for repeated output.
 
 ## Reusing a browser figure
 

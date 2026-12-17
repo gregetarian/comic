@@ -1,92 +1,177 @@
-# Comicbrain
+<h1 align="center">Comicbrain</h1>
 
-**Compose and Overlay Multiple Images on Clear Brains**
+<p align="center">
+  <b>Compose and Overlay Multiple Images on Clear Brains</b><br>
+  Publication-ready 3D brain figures from NIfTI volumes, surface maps and parcel tables,<br>
+  in the browser, from the command line or from Python.
+</p>
 
-Three-dimensional brain figures, made in your browser.
+<p align="center">
+  <a href="https://gregetarian.github.io/comic/"><b>Open the app</b></a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/usage.md">Usage guide</a> ·
+  <a href="llms.txt">Guide for AI assistants</a>
+</p>
 
-## [Open Comicbrain](https://gregetarian.github.io/comic/)
+<p align="center">
+  <a href="https://github.com/gregetarian/comic/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/gregetarian/comic/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue.svg"></a>
+  <a href="pyproject.toml"><img alt="Python 3.9 or later" src="https://img.shields.io/badge/python-3.9%2B-blue.svg"></a>
+</p>
 
-Drop in a 3D NIfTI volume, an fsaverage or HCP fs_LR surface map, or a table containing one
-value per cortical parcel. Comicbrain processes the data locally in your browser and
-does not upload them to a server. Nothing needs to be installed for ordinary use.
+<p align="center">
+  <img src="figures/readme/composition.png" width="100%"
+       alt="Four meta-analytic maps (faces, addiction, default network and language), each in its own colour, drawn as smooth translucent blobs inside a glass brain with inked fold lines, in left and right lateral and medial views around a dorsal view">
+</p>
 
-> Comicbrain was released as Comic up to and including version 1.0.0. The `comic` command and `import comic`
-> still work as aliases, so existing scripts and saved figure recipes run unchanged.
+Comicbrain draws already-computed neuroimaging results as 3D figures: statistical maps as
+smooth or voxel-faced blobs inside a glass brain with inked fold lines, or painted onto the
+cortical surface. Several maps can share one brain, each with its own colour map, threshold and
+colour bar. Every figure is stored as a JSON recipe, so you, a script or an AI assistant can
+render it again later.
 
-![Several statistical maps, each with its own colourmap, on one glass brain](figures/clusters_example.png)
+## Why Comicbrain
 
-## What it does
+- **Depth, not a flat projection.** A 2D glass brain collapses the map along each axis.
+  Comicbrain draws the blobs in 3D inside the brain, from any angle, and colours each blob by its
+  peak along the line of sight, as a glass-brain projection does.
+- **Many maps on one brain.** Each map keeps its own colour map, threshold, cluster extent, colour
+  limits, opacity, outline and colour bar.
+- **Every common input.** NIfTI volumes in MNI152 space; fsaverage surface maps (GIFTI, MGH, MGZ);
+  HCP fs_LR 32k maps (`.func.gii` or CIFTI `.dscalar.nii`) drawn on an fs_LR mesh without
+  resampling; and tables of one value per parcel for the Desikan-Killiany atlas and the Schaefer
+  atlases (100 to 1,000 parcels, 7 or 17 networks), optionally with the 14 aseg subcortical
+  structures.
+- **Cortex and subcortex together.** The subcortical structures, brainstem and cerebellum sit where
+  they are in the head, beside a pial, inflated or very inflated cortex.
+- **Free composition.** Arrange, rotate, resize, overlap and cut panels on a free canvas, then
+  export a high-resolution PNG, separate colour bars, a turntable GIF and the `figure.json` recipe.
+- **Scriptable and reproducible.** The browser, the command line and Python share one renderer, so
+  a recipe saved in the browser renders the same figure headlessly. A 1600 x 1000 figure at double
+  resolution takes 10 to 15 seconds on an ordinary CPU; no GPU is needed.
+- **Private.** The web app reads your files on your own computer and uploads nothing.
+- **Ready for AI assistants.** Recipes are plain JSON that a language model can read and edit.
+  The app's **Ask AI** button passes edits through any chat assistant, and [`llms.txt`](llms.txt)
+  tells coding assistants how to drive the package.
 
-- Draws volumetric results as exposed voxel faces or smooth isosurfaces, or
-  samples them onto pial, white, inflated or very inflated cortical surfaces.
-- Loads native fsaverage GIFTI, MGH, MGZ and morphometry maps.
-- Loads HCP fs_LR 32k maps (GIFTI `.func.gii` or CIFTI `.dscalar.nii`) and draws them on a
-  bundled fs_LR surface without resampling, with NaN shown as grey "no data".
-- Paints CSV or TSV parcel values onto the cortex with atlas boundaries, including bundled DK68 and Schaefer atlases.
-- Combines several independently styled overlays, each with its own colourmap,
-  threshold, colour limits, transparency and legend.
-- Arranges, rotates, resizes, overlaps and cuts brain panels on a free canvas.
-- Exports high-resolution PNG figures, separate colour bars, animated GIFs and a
-  reusable `figure.json` display recipe.
+Comicbrain is a figure composer. Analysis packages such as FSL, SPM, AFNI, FreeSurfer and Nilearn
+compute the maps; Comicbrain draws them.
 
-Comicbrain is intended for already-computed human neuroimaging results. It is a figure
-composer, not an analysis, registration or surface-statistics package.
+## Quick start
 
-## Make a figure
+### In the browser
 
-1. Open the [hosted viewer](https://gregetarian.github.io/comic/).
-2. Drop in your data, or click **Demo**.
-3. Choose the views, surfaces, colours and thresholds.
-4. Export with **Save brain**, **Save bars** or **GIF**.
+Open **[gregetarian.github.io/comic](https://gregetarian.github.io/comic/)**, drop in your maps (or
+click **Demo**), choose views, colours and thresholds, then export with **Save brain**, **Save
+bars** or **GIF**. **Copy CLI** downloads `figure.json` with the command that renders it again.
+Nothing needs to be installed.
 
-The first use downloads the application, template assets and scientific Python runtime.
-Your input maps are processed on your computer.
-
-## Reproduce it later
-
-The viewer's **Copy CLI** button downloads `figure.json`, which records the layout,
-cameras, cuts, surfaces, colours, thresholds and output size. Keep that file beside
-the original input maps and a pinned Comicbrain release or commit.
-
-For scripted or batch rendering, install the optional renderer from a checkout:
+### From the command line
 
 ```bash
-git clone https://github.com/gregetarian/comic
-cd comic
-python -m pip install -e ".[render]"
-python -m playwright install chromium
-
-comicbrain render zstat.nii.gz --spec figure.json -o figure.png
+pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"
+python -m playwright install chromium     # the headless browser that draws the figures
 ```
 
-The command-line and Python interfaces use the same Three.js application in a
-headless Chromium process. Playwright and its separate Chromium download are required.
-A Python API is also available for notebooks and in-memory nibabel images.
+A first figure from a bundled example map (a Neurosynth z map), with no data of your own:
 
-See the [usage guide](docs/usage.md) for CLI and Python examples, supported inputs,
-batch rendering, local serving and troubleshooting.
+```bash
+comicbrain render --example language --voxels smooth --threshold 3.1 --positive-only \
+    --grid 1x3 --views left_lateral,dorsal,right_lateral --crop content -o language.png
+```
+
+Then with your own files:
+
+```bash
+# A statistical map in the default eight views (lateral, medial, anterior, dorsal, subcortex)
+comicbrain render zstat1.nii.gz --threshold 3.1 -o zstat1.png
+
+# Two maps on one brain, each with its own colour map
+comicbrain render faces.nii.gz places.nii.gz --cmap Purples,YlGnBu --threshold 3.1 \
+    --voxels smooth --grid 1x3 --views left_lateral,dorsal,right_lateral -o two_maps.png
+
+# A volume sampled onto the inflated cortex
+comicbrain render zstat1.nii.gz --voxels surface --surface inflated --threshold 3.1 -o surface.png
+
+# One value per parcel: list the atlas's region names, then render a CSV of region,value rows
+comicbrain parcels names dk68
+comicbrain render --parcel-values values.csv --parcel-atlas dk68 --cmap RdBu_r -o parcels.png
+
+# An HCP fs_LR 32k CIFTI map, drawn without resampling
+comicbrain render --surface-map cifti=effect.dscalar.nii -o effect.png
+
+# A figure composed in the browser and saved with Copy CLI
+comicbrain render zstat1.nii.gz --spec figure.json -o figure.png
+```
+
+Each render also writes the colour bars to `<name>_colorbars.png`. `comicbrain render --help` lists
+every option, and `python -m comicbrain` runs the same command when the script is not on your
+`PATH`.
+
+### From Python
+
+```python
+import comicbrain as cb
+
+fig = cb.render(cb.example_map("language"), threshold=3.1, positiveOnly=True, voxels="smooth",
+                grid="1x3", views=["left_lateral", "dorsal", "right_lateral"], crop="content")
+fig.save("language.png")      # also writes language_colorbars.png
+```
+
+In Jupyter, `fig` displays inline. `cb.render` takes a path, a nibabel image, an `(array, affine)`
+pair, or a list of these for several maps; give per-map options as lists, such as
+`cmap=["YlGnBu", "Purples"]`. `cb.render_spec("figure.json", ["zstat1.nii.gz"])` renders a browser
+recipe with new data, and `with cb.RenderSession() as session:` keeps one browser open for a batch
+of figures. The [usage guide](docs/usage.md) covers the rest.
+
+## Gallery
+
+<p align="center">
+  <img src="figures/readme/parcels.png" width="80%"
+       alt="A signed field of 100 values painted on the Schaefer 100-parcel atlas in red and blue, on the pial surface in lateral, medial and dorsal views, with parcel borders and a grey medial wall">
+</p>
+
+One value per parcel on the Schaefer 100-parcel, 17-network atlas, with parcel borders, fold lines
+and a grey medial wall.
+
+<p align="center">
+  <img src="figures/readme/thresholds.png" width="80%"
+       alt="The language map at two thresholds in lateral, anterior and dorsal views: a strict copy opaque and outlined in black over a translucent copy at a lenient threshold">
+</p>
+
+One map at two thresholds: the strict copy is opaque and outlined, and a 40% opaque copy at the
+lenient threshold shows what lies below it.
+[Taylor and colleagues (2026)](https://doi.org/10.1038/s41592-026-03206-7) recommend showing such
+subthreshold context; [Publication figures](docs/publication-figures.md#transparency-and-thresholding)
+gives the command.
+
+Both figures, and the one at the top, come from
+[`examples/paper/make_figures.py`](examples/paper/make_figures.py), which prints the command
+behind every image.
 
 ## Work with an AI assistant
 
-Describe the figure you want in words. In the viewer, **Ask AI** copies a prompt holding
-the figure's settings (never your data) into any chat assistant, such as ChatGPT, Claude or
-Gemini; paste the reply back and click **Apply**. Coding assistants can instead edit
-`figure.json`, render it with `comicbrain render` and look at the result.
-[`llms.txt`](https://gregetarian.github.io/comic/llms.txt) describes the recipe format for
-language models. See [Using Comicbrain with an AI assistant](docs/ai-assistants.md).
+- **Chat assistants.** In the app, **Ask AI** copies a prompt holding the figure's settings (never
+  your data) for ChatGPT, Claude, Gemini or any other chat assistant. Paste the reply back and
+  click **Apply**.
+- **Coding assistants.** Point the assistant at [`llms.txt`](llms.txt). It covers installation,
+  the commands for common requests and the render, look, edit loop on `figure.json`.
+- **Working on this repository.** [`AGENTS.md`](AGENTS.md) gives the conventions and test commands.
+
+See [Using Comicbrain with an AI assistant](docs/ai-assistants.md) for both round trips.
 
 ## Cortex and subcortex on one scale
 
-A parcel table can also give values for the 14 FreeSurfer aseg subcortical structures,
-named `L-Thalamus` or `Left-Thalamus` and so on. Comicbrain paints the cortical parcels and
-colours each subcortical structure flat with the colour of its value on the same scale.
-Such a table must list every parcel and every structure; pass `--allow-missing-regions`
-to leave the missing ones unpainted. By default these maps use the diverging RdBu_r
-colormap (blue below zero, white at zero, red above) with linear spacing and limits at ±m,
-where m is the largest absolute value across all regions. Data without negative values
-use the upper half of the colormap from 0 to m, so a value has the same colour in either
-case. `--clim VMIN,VMAX` sets the limits explicitly. The 1,014-region example (Schaefer-1000 7-network atlas plus the 14
-structures) is in [examples/hc001_1014](examples/hc001_1014):
+A parcel table can also give values for the 14 FreeSurfer aseg subcortical structures, named
+`L-Thalamus` or `Left-Thalamus` and so on. Comicbrain paints the cortical parcels and colours each
+subcortical structure flat with the colour of its value on the same scale. Such a table must list
+every parcel and every structure; `--allow-missing-regions` leaves the missing ones unpainted.
+These maps use the diverging RdBu_r colour map by default (blue below zero, white at zero, red
+above), with linear spacing and limits at ±m, where m is the largest absolute value across all
+regions. Data without negative values use the upper half of the colour map from 0 to m, so a value
+has the same colour either way, and `--clim VMIN,VMAX` sets the limits explicitly. The 1,014-region
+example (the Schaefer 1,000-parcel 7-network atlas plus the 14 structures) is in
+[examples/hc001_1014](examples/hc001_1014):
 
 ```bash
 comicbrain render --parcel-values examples/hc001_1014/flight_minus_rest_Hz.csv \
@@ -94,41 +179,42 @@ comicbrain render --parcel-values examples/hc001_1014/flight_minus_rest_Hz.csv \
     -o flight_minus_rest.png
 ```
 
-The recipe shows lateral and medial views of each hemisphere with the subcortex, brainstem
-and cerebellum where they sit in the head. Each view draws the other hemisphere's structures,
-so in a medial view they stand in front of the medial wall; there the putamen hides the
-pallidum, so turn a panel in the viewer to show it. In the viewer this is the
-**Cortex + subcortex** layout. For a separate map of the cerebellum, a flatmap from
+The recipe shows lateral and medial views of each hemisphere with the subcortex, brainstem and
+cerebellum where they sit in the head. In the viewer this is the **Cortex + subcortex** layout.
+For a separate map of the cerebellum, a flatmap from
 [SUITPy](https://github.com/DiedrichsenLab/SUITPy) shows it better than any 3D view. From Python,
-`comicbrain.parcels.model_vector_to_table(values, names)` turns a model-order vector and its
-region names (`7Networks_LH_Subcortex_thal`, ...) into the table; see
+`comicbrain.parcels.model_vector_to_table(values, names)` turns a model-order vector and its region
+names into the table; see
 [render_flight_minus_rest.py](examples/hc001_1014/render_flight_minus_rest.py).
 
-## Important limits
+## Limits
 
-- The hosted volume workflow expects 3D maps aligned to MNI152. Comicbrain warns about
-  obvious mismatches but does not register data.
-- Bundled anatomy is a group template, not participant-specific anatomy.
+- The volume workflow expects 3D maps aligned to MNI152. Comicbrain warns about obvious mismatches
+  but does not register data; custom aligned templates and volume-only rendering are available
+  from the command line and Python.
+- The bundled anatomy is a group template, not a participant's own anatomy.
 - Surface projection, smoothing and cut slabs are display operations, not analyses.
-- WebGL output can vary slightly between browsers and graphics backends.
-
-Custom aligned templates and volume-only rendering are available through the
-command-line and Python interfaces.
+- WebGL output can differ slightly between browsers and graphics backends.
 
 ## Documentation
 
-- [Using Comicbrain](docs/usage.md)
+- [Using Comicbrain](docs/usage.md): command line and Python reference, inputs, batches, troubleshooting
 - [Publication figures and colour scales](docs/publication-figures.md)
 - [Reusing `figure.json`](docs/reusing-figure-json.md)
-- [Using Comicbrain with an AI assistant](docs/ai-assistants.md)
+- [Using Comicbrain with an AI assistant](docs/ai-assistants.md) and [`llms.txt`](llms.txt)
 - [Methods and implementation](METHODS.md)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md)
 - [Preparing a release and archive](docs/release-preparation.md)
 
-Comicbrain is original open-source software released under the [MIT License](LICENSE).
-Bundled third-party software and data retain the terms recorded in
-[NOTICE.md](NOTICE.md). Citation metadata are provided in
-[CITATION.cff](CITATION.cff).
+## Licence, citation and support
 
-Comicbrain is free and always will be. If it saved you an afternoon of fiddling with
-figures, you can [buy me a coffee](https://buymeacoffee.com/semilanceata).
+Comicbrain is original open-source software under the [MIT License](LICENSE). Bundled third-party
+software and data keep the terms recorded in [NOTICE.md](NOTICE.md). If Comicbrain helps your
+work, please cite it with the metadata in [CITATION.cff](CITATION.cff) (GitHub's **Cite this
+repository** button formats it).
+
+Comicbrain was released as Comic up to and including version 1.0.0. The `comic` command and
+`import comic` still work, so existing scripts and saved recipes run unchanged.
+
+Comicbrain is free and always will be. If it saved you an afternoon of fiddling with figures, you
+can [buy me a coffee](https://buymeacoffee.com/semilanceata).

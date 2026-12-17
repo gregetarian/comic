@@ -70,9 +70,9 @@ With `--spec`, the recipe supplies the layout and default settings. Explicit sty
 The equivalent Python call for volumetric inputs is:
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-gb.render_spec(
+cb.render_spec(
     "figure.json",
     ["comicbrain/web/data/defaults/language.nii.gz",
      "comicbrain/web/data/defaults/faces.nii.gz"],
@@ -84,16 +84,16 @@ For a batch, reuse one browser process:
 
 ```python
 from pathlib import Path
-import comicbrain as gb
+import comicbrain as cb
 
 Path("figures").mkdir(exist_ok=True)
 jobs = {
     "subject-01": ["maps/sub-01_language.nii.gz", "maps/sub-01_faces.nii.gz"],
     "subject-02": ["maps/sub-02_language.nii.gz", "maps/sub-02_faces.nii.gz"],
 }
-with gb.RenderSession() as session:
+with cb.RenderSession() as session:
     for name, maps in jobs.items():
-        gb.render_spec("figure.json", maps, session=session, crop="content").save(
+        cb.render_spec("figure.json", maps, session=session, crop="content").save(
             f"figures/{name}.png"
         )
 ```
@@ -169,7 +169,7 @@ comicbrain render \
   --crop content -o figures/two_maps.png
 ```
 
-For signed values, use a diverging colourmap and explicit symmetric limits, for example `--cmap coolwarm --gamma 1 --clim=-1,1`. The equals sign keeps the negative lower bound attached to its CLI option.
+For signed values, use a diverging colourmap and explicit symmetric limits, for example `--cmap coolwarm --gamma 1 --clim -1,1`. Copies installed before December 2026 need the equals sign (`--clim=-1,1`) to keep the negative lower bound attached to its option, and that form still works.
 
 ## Plot a Schaefer parcel table
 

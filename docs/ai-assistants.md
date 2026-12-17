@@ -86,9 +86,9 @@ and for multi-map and mixed surface, volume and parcel inputs.
 ## 3. Notebooks
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-gb.render_spec("figure.json", ["maps/zstat.nii.gz"], crop="content")
+cb.render_spec("figure.json", ["maps/zstat.nii.gz"], crop="content")
 ```
 
 The returned figure displays inline in Jupyter and VS Code, so an assistant working in a
