@@ -13,7 +13,8 @@ is an attribution and packaging record, not legal advice.
 
 The cortical surfaces, cortical sampling arrays, segmentation-derived classifications and
 internal anatomical meshes under `comicbrain/web/data/` are derived from the FreeSurfer
-fsaverage distribution.
+fsaverage distribution. The meshes in `comicbrain/web/data/subcortical/` (subcortical structures,
+brainstem, cerebellum and ventral diencephalon) are built from fsaverage's aseg segmentation.
 
 - Source: [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/)
 - Terms: [FreeSurfer Software License Agreement, version 1.0](https://surfer.nmr.mgh.harvard.edu/fswiki/FreeSurferSoftwareLicense)

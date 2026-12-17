@@ -145,3 +145,48 @@ def test_cerebellum_outline_is_one_closed_stroke(tmp_path):
         dark = panel < 128
         assert ndimage.label(dark)[1] == 1, f"{name}: stray strokes beside the outline"
         assert ndimage.label(~dark)[1] == 2, f"{name}: the outline is not one closed loop"
+
+
+@pytest.mark.slow
+def test_ventral_dc_and_cerebellum_rows_colour_their_meshes(tmp_path):
+    """The left subcortex and cerebellum from the midline, opaque. The ventral diencephalon mesh
+    (scene.json `show: valued`) is drawn only when a table names it, so figures without such a row
+    are unchanged, and a value colours it. A cerebellar cortex row colours the cerebellum, which
+    must not show through the brainstem in front of it: an uncoloured opaque structure used to
+    occlude only from its back faces, so a coloured neighbour reaching into it showed through."""
+    from PIL import Image
+    from comicbrain.figure import render_spec
+    from comicbrain.render import RenderSession
+    content = {"roles": ["anatomy"], "hemisphere": "lh", "anatomyHemisphere": "lh",
+               "anatomyCategories": ["subcort_l", "cereb_l", "brainstem"], "anatomyStyle": "opaque"}
+    spec = {"version": "2.0",
+            "layout": {"mode": "grid", "grid": {"rows": 1, "cols": 1, "rowWeights": [1], "colWeights": [1]},
+                       "panels": [{"id": "a", "cell": {"row": 0, "col": 0}, "camera": {"plane": "left_medial"},
+                                   "content": content}]},
+            "style": {"colormap": "managua", "gamma": 1, "threshold": 1e-9, "clim": [-1, 1]},
+            "render": {"width": 600, "height": 450, "pixelRatio": 1, "background": "#ffffff", "colorbar": False}}
+
+    def render(sess, name, rows):
+        csv = tmp_path / f"{name}.csv"
+        csv.write_text("region,value\n7Networks_LH_Vis_1,0.5\n" + "".join(f"{k},{v}\n" for k, v in rows.items()))
+        out = tmp_path / f"{name}.png"
+        render_spec(spec, [{"type": "parcel", "path": str(csv), "atlas": ATLAS}], out=out, session=sess)
+        return np.asarray(Image.open(out).convert("RGB")).astype(int)
+
+    def patch(im, v):
+        """Pixels within 1 level of the sRGB colour value v takes under clim [-1, 1]."""
+        want = _linear_colour(v, 1.0, lo=-1.0)
+        srgb = np.round(np.where(want <= 0.0031308, want * 12.92, 1.055 * want ** (1 / 2.4) - 0.055) * 255)
+        return np.abs(im - srgb).max(axis=2) <= 1
+
+    with RenderSession() as sess:
+        plain = render(sess, "plain", {})
+        named = render(sess, "named", {"Left-VentralDC": 0.0})       # named, below the threshold
+        vdc = render(sess, "vdc", {"Left-VentralDC": -0.9})
+        brainstem = render(sess, "brainstem", {"Brain-Stem": 0.4})
+        cereb = render(sess, "cereb", {"Left-Cerebellum-Cortex": 0.9})
+    assert (np.abs(plain - named).max(axis=2) > 0).sum() > 100     # naming it adds its contour
+    assert patch(vdc, -0.9).sum() > 300 and not patch(plain, -0.9).any()
+    stem = patch(brainstem, 0.4)
+    assert stem.sum() > 2000 and patch(cereb, 0.9).sum() > 2000
+    assert (patch(cereb, 0.9) & stem).sum() < 20

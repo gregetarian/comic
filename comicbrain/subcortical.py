@@ -49,6 +49,17 @@ LABEL_COLORS = {
     'Brainstem':      (0.65, 0.65, 0.65),
     'L-Cerebellum':   (0.80, 0.70, 0.55),
     'R-Cerebellum':   (0.80, 0.70, 0.55),
+    'L-VentralDC':    (0.70, 0.56, 0.50),
+    'R-VentralDC':    (0.70, 0.56, 0.50),
+}
+
+# Structures drawn only while a parcel table gives them a value (scene.json `show: 'valued'`).
+# The ventral diencephalon (hypothalamus, mammillary bodies, substantia nigra and nearby tracts)
+# is a row in aseg-based models but is not part of the usual glass brain, so it stays hidden
+# otherwise. comicbrain.bake.bake_valued_subcortex builds them from the shipped aseg.
+VALUED_LABELS = {
+    28: 'L-VentralDC',
+    60: 'R-VentralDC',
 }
 
 

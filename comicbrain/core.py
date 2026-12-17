@@ -370,7 +370,8 @@ def build_parser():
     r.add_argument('--allow-missing-regions', action='store_true',
                    help='a --parcel-values table that also names the 14 aseg subcortical structures '
                         '(L-Thalamus or Left-Thalamus, ...) must list every parcel and structure; '
-                        'this flag leaves absent ones unpainted instead')
+                        'this flag leaves absent ones unpainted instead. Rows for the cerebellar '
+                        'cortex, brainstem and ventral diencephalon are optional either way')
     r.add_argument('--mask-medial-wall', action='store_true',
                    help='hide surface vertices the atlas marks as non-cortex. Needs --borders (or '
                         '--parcel-atlas) to say which atlas defines the wall')

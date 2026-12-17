@@ -117,8 +117,29 @@ test('splitSubcortex separates the 14 aseg structures, accepting FreeSurfer LUT 
 });
 
 test('splitSubcortex leaves a cortex-only table alone and rejects a partial subcortex', () => {
-    assert.equal(splitSubcortex(['a', 'b'], [1, 2]).subcortex, null);
+    const plain = splitSubcortex(['a', 'b'], [1, 2]);
+    assert.equal(plain.subcortex, null);
+    assert.equal(plain.complete, false);
     assert.throws(() => splitSubcortex(['a', 'L-Thalamus'], [1, 2]), /13 of 14 subcortical structures are missing/);
+});
+
+test('cerebellar cortex, brainstem and ventral DC rows are optional and take the LUT spellings', () => {
+    const core = ['Thalamus', 'Caudate', 'Putamen', 'Pallidum', 'Hippocampus', 'Amygdala', 'Accumbens']
+        .flatMap((s) => [`L-${s}`, `R-${s}`]);
+    const extra = ['Left-Cerebellum-Cortex', 'Right-Cerebellum-Cortex', 'Brain-Stem', 'Left-VentralDC', 'R-VentralDC'];
+    const all = splitSubcortex(['a', ...core, ...extra], [9, ...core.map(() => 1), 2, 3, 4, 5, 6]);
+    assert.equal(all.complete, true);
+    assert.deepEqual(all.cortex, { names: ['a'], values: [9] });
+    assert.deepEqual(Object.fromEntries(['L-Cerebellum', 'R-Cerebellum', 'Brainstem', 'L-VentralDC', 'R-VentralDC']
+        .map((k) => [k, all.subcortex[k]])), { 'L-Cerebellum': 2, 'R-Cerebellum': 3, Brainstem: 4, 'L-VentralDC': 5, 'R-VentralDC': 6 });
+    // On their own they colour their meshes without making the table a complete whole-brain vector.
+    const some = splitSubcortex(['a', 'Left-Cerebellum'], [1, 2]);
+    assert.deepEqual(some.subcortex, { 'L-Cerebellum': 2 });
+    assert.equal(some.complete, false);
+    // They do not stand in for a missing core structure.
+    assert.throws(() => splitSubcortex([...core.slice(1), ...extra], new Array(18).fill(1)),
+        /1 of 14 subcortical structures are missing: L-Thalamus/);
+    assert.throws(() => splitSubcortex(['Left-Cerebellum-Cortex', 'L-Cerebellum'], [1, 2]), /L-Cerebellum appears twice/);
 });
 
 test('namedValuesToParcelOrder can require every parcel', () => {

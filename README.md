@@ -41,7 +41,7 @@ render it again later.
   HCP fs_LR 32k maps (`.func.gii` or CIFTI `.dscalar.nii`) drawn on an fs_LR mesh without
   resampling; and tables of one value per parcel for the Desikan-Killiany atlas and the Schaefer
   atlases (100 to 1,000 parcels, 7 or 17 networks), optionally with the 14 aseg subcortical
-  structures.
+  structures, the cerebellar cortex, the brainstem and the ventral diencephalon.
 - **Cortex and subcortex together.** The subcortical structures, brainstem and cerebellum sit where
   they are in the head, beside a pial, inflated or very inflated cortex.
 - **Free composition.** Arrange, rotate, resize, overlap and cut panels on a free canvas, then
@@ -166,6 +166,9 @@ A parcel table can also give values for the 14 FreeSurfer aseg subcortical struc
 `L-Thalamus` or `Left-Thalamus` and so on. Comicbrain paints the cortical parcels and colours each
 subcortical structure flat with the colour of its value on the same scale. Such a table must list
 every parcel and every structure; `--allow-missing-regions` leaves the missing ones unpainted.
+Rows for the cerebellar cortex (`Left-Cerebellum-Cortex` or `L-Cerebellum`), the brainstem
+(`Brain-Stem` or `Brainstem`) and the ventral diencephalon (`Left-VentralDC` or `L-VentralDC`) are
+optional, and the ventral diencephalon is drawn only when a table gives it a value.
 These maps use the diverging RdBu_r colour map by default (blue below zero, white at zero, red
 above), with linear spacing and limits at ±m, where m is the largest absolute value across all
 regions. Data without negative values use the upper half of the colour map from 0 to m, so a value

@@ -18,8 +18,8 @@ import { createPresetsUI, randomColormapName } from '../controls/style-presets.j
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
 import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=vinfl-v3';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
-import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=thr-v1';
-import { createEngine } from '../scene/renderer.js?v=ui-v1';
+import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=vdc-v1';
+import { createEngine } from '../scene/renderer.js?v=vdc-v1';
 import { createColorbar } from '../controls/colorbar.js?v=vinfl-v3';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
 import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=ui-v1';
@@ -28,7 +28,7 @@ import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=ui-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
 import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=fslr-v2';
 import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v2';
-import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex } from '../core/parcel-values.js?v=fslr-v2';
+import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex } from '../core/parcel-values.js?v=vdc-v1';
 import { askAtlas } from '../controls/atlas-prompt.js?v=dk68-v1';
 import { createSessionState } from './state.js?v=dk68-v1';
 
@@ -762,12 +762,14 @@ async function loadParcelValues(file, thr, note) {
     setLoading('Reading ' + file.name + '…', note);
     let parsed = parseValueTable(await file.text());
     // A cortex + subcortex table: the aseg rows colour the subcortical meshes through this
-    // overlay's scale, and the remaining rows must then cover the whole atlas.
-    let subcortex = null;
+    // overlay's scale, and once the 14 core structures are named the remaining rows must cover the
+    // whole atlas (the cerebellum, brainstem and ventral DC rows are optional).
+    let subcortex = null, complete = false;
     if (parsed.names) {
         const split = splitSubcortex(parsed.names, parsed.values);
         parsed = split.cortex;
         subcortex = split.subcortex;
+        complete = split.complete;
     }
 
     // Offer only atlases whose payload this install actually has (index.json is committed but the
@@ -810,7 +812,7 @@ async function loadParcelValues(file, thr, note) {
             + ' cannot be matched up safely.');
 
     const ordered = parsed.names
-        ? namedValuesToParcelOrder(parsed.names, parsed.values, atlas, !!subcortex)
+        ? namedValuesToParcelOrder(parsed.names, parsed.values, atlas, complete)
         : parsed.values;
     const maps = valuesToVertexMaps(ordered, atlas);
 

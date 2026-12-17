@@ -13,7 +13,8 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")   # the [bake] extra
 
-from comicbrain.subcortical import LABEL_COLORS, MERGE_LABELS, SUBCORTICAL_LABELS, extract_structure  # noqa: E402
+from comicbrain.subcortical import (  # noqa: E402
+    LABEL_COLORS, MERGE_LABELS, SUBCORTICAL_LABELS, VALUED_LABELS, extract_structure)
 
 DATA = Path(__file__).resolve().parent.parent / "comicbrain" / "web" / "data"
 
@@ -55,13 +56,23 @@ def test_cerebellum_is_solid_cortex_plus_white_matter():
         assert abs(vol - with_wm) < 0.08 * with_wm
 
 
-@pytest.mark.parametrize("label", [10, 17, 16, 8])   # thalamus, hippocampus, brainstem, cerebellum
+@pytest.mark.parametrize("label", [10, 17, 16, 8, 28])   # thalamus, hippocampus, brainstem, cerebellum, ventral DC
 def test_bundled_meshes_are_what_extract_structure_builds(label):
     """Re-running the builder on the shipped aseg reproduces the shipped mesh, so a change to the
     builder cannot land without re-baking the assets (and vice versa)."""
     aseg, affine = _aseg()
     built = extract_structure(aseg, affine, label)
-    shipped = _bundled(SUBCORTICAL_LABELS[label])
+    shipped = _bundled({**SUBCORTICAL_LABELS, **VALUED_LABELS}[label])
     assert abs(len(built.vertices) - len(shipped.vertices)) <= 0.01 * len(shipped.vertices)
     assert np.allclose(built.bounds, shipped.bounds, atol=0.25)
     assert abs(built.volume - shipped.volume) < 0.01 * shipped.volume
+
+
+def test_ventral_dc_is_listed_as_drawn_only_when_valued():
+    """The ventral diencephalon has no place in the anatomical glass brain, so scene.json marks it
+    `show: valued` and the viewer draws it only while a parcel table gives it a value."""
+    scene = json.loads((DATA / "scene.json").read_text())["subcortical"]
+    for name in VALUED_LABELS.values():
+        assert scene[name]["show"] == "valued"
+        assert (DATA / scene[name]["mesh"]).is_file()
+    assert not any("show" in v for k, v in scene.items() if k not in VALUED_LABELS.values())

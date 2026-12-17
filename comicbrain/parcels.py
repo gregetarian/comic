@@ -386,7 +386,7 @@ def values_to_vertex_maps(values, atlas, parcels_dir, require_all=False):
     return out
 
 
-# --- the 14 aseg subcortical structures in a parcel table ------------------------------------
+# --- aseg structures in a parcel table ------------------------------------------------------
 # A model that adds the subcortex to a cortical atlas (Schaefer-1000 + 14 aseg structures, as in
 # 1,014-region whole-brain models) produces ONE vector, so one table carries both. Cortical rows
 # go through values_to_vertex_maps; these rows colour the baked subcortical meshes flat, through
@@ -397,12 +397,20 @@ ASEG_SUBCORTEX = {10: "L-Thalamus", 11: "L-Caudate", 12: "L-Putamen", 13: "L-Pal
                   17: "L-Hippocampus", 18: "L-Amygdala", 26: "L-Accumbens",
                   49: "R-Thalamus", 50: "R-Caudate", 51: "R-Putamen", 52: "R-Pallidum",
                   53: "R-Hippocampus", 54: "R-Amygdala", 58: "R-Accumbens"}
-SUBCORTEX_NAMES = {n: n for n in ASEG_SUBCORTEX.values()}
-for _c in ASEG_SUBCORTEX.values():
-    _side, _s = ("Left", "Right")[_c[0] == "R"], _c[2:]
-    SUBCORTEX_NAMES[f"{_side}-{_s}"] = _c
+# Optional further rows: the cerebellar cortex (coloured on the cerebellum meshes, which also hold
+# its white matter), the brainstem and the ventral diencephalon (drawn only while a table gives it
+# a value). Unlike the 14 above, a table may name any of them without naming the rest.
+ASEG_EXTRA = {8: "L-Cerebellum", 47: "R-Cerebellum", 16: "Brainstem",
+              28: "L-VentralDC", 60: "R-VentralDC"}
+SUBCORTEX_NAMES = {n: n for n in (*ASEG_SUBCORTEX.values(), *ASEG_EXTRA.values())}
+for _c in (*ASEG_SUBCORTEX.values(), *ASEG_EXTRA.values()):
+    if _c[1] == "-":
+        _side, _s = ("Left", "Right")[_c[0] == "R"], _c[2:]
+        SUBCORTEX_NAMES[f"{_side}-{_s}"] = _c
 SUBCORTEX_NAMES.update({"Left-Thalamus-Proper": "L-Thalamus", "Right-Thalamus-Proper": "R-Thalamus",
-                        "Left-Accumbens-area": "L-Accumbens", "Right-Accumbens-area": "R-Accumbens"})
+                        "Left-Accumbens-area": "L-Accumbens", "Right-Accumbens-area": "R-Accumbens",
+                        "Left-Cerebellum-Cortex": "L-Cerebellum", "Right-Cerebellum-Cortex": "R-Cerebellum",
+                        "Brain-Stem": "Brainstem"})
 
 # Short structure codes in model region names such as '7Networks_LH_Subcortex_thal'.
 _MODEL_SUBCORTEX = re.compile(r"^\d+Networks_(LH|RH)_Subcortex_([a-z]+)$")
@@ -427,13 +435,14 @@ def split_subcortex(values):
 def table_to_maps(values, atlas, parcels_dir, allow_missing=False):
     """A mixed cortex + subcortex table → ({'lh','rh'} vertex maps, {structure: value}).
 
-    A table without subcortical rows is an ordinary parcel table and keeps that path's rules
-    (absent parcels stay unpainted). Once a table names any of the 14 structures it is read as
-    the complete atlas + 14 vector, so a missing parcel or structure is an error unless
-    `allow_missing` is set.
+    A table without rows for the 14 core structures (ASEG_SUBCORTEX) is an ordinary parcel table
+    and keeps that path's rules (absent parcels stay unpainted). Once a table names any of the 14
+    it is read as the complete atlas + 14 vector, so a missing parcel or core structure is an
+    error unless `allow_missing` is set. The cerebellum, brainstem and ventral diencephalon rows
+    (ASEG_EXTRA) are optional either way.
     """
     cortex, sub = split_subcortex(values)
-    complete = bool(sub) and not allow_missing
+    complete = any(s in sub for s in ASEG_SUBCORTEX.values()) and not allow_missing
     maps = values_to_vertex_maps(cortex, atlas, parcels_dir, require_all=complete)   # unmatched names first
     gaps = [s for s in ASEG_SUBCORTEX.values() if s not in sub]
     if complete and gaps:

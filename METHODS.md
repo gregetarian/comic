@@ -91,7 +91,12 @@ thalamus, caudate, putamen, pallidum, hippocampus, amygdala and accumbens), name
 `Left-Accumbens-area`). We paint the rows that name atlas parcels onto the cortex as above and
 colour each subcortical mesh uniformly with the colour its value takes on the same colour
 scale. Because such a table describes the whole brain model, every parcel and structure must
-appear in it unless the caller allows gaps (`--allow-missing-regions`). Ordinary parcel tables
+appear in it unless the caller allows gaps (`--allow-missing-regions`). Rows for the left and
+right cerebellar cortex (`Left-Cerebellum-Cortex`), the brainstem (`Brain-Stem`) and the left and
+right ventral diencephalon (`Left-VentralDC`) are optional. A cerebellar cortex value colours the
+whole cerebellum mesh of that side, which also encloses the cerebellar white matter, and the
+ventral diencephalon, meshed from the same fsaverage aseg as the other structures, is drawn only
+when the table gives it a value. Ordinary parcel tables
 end the colour scale at the 99th percentile of painted vertex values; for a table with
 subcortical rows we end it at m, the largest absolute value among all regions, so that no
 region is clipped. With the default diverging colormap (Managua) and linear colour spacing

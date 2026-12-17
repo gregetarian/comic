@@ -79,6 +79,52 @@ def test_missing_region_is_an_error_unless_gaps_are_allowed():
     P.table_to_maps(no_parcel, ATLAS, DATA / "parcels", allow_missing=True)
 
 
+def test_cerebellum_brainstem_and_ventral_dc_rows_are_optional():
+    table = _table()
+    extra = {"Left-Cerebellum-Cortex": 1.5, "Right-Cerebellum-Cortex": -1.5, "Brain-Stem": 0.5,
+             "Left-VentralDC": 2.0, "R-VentralDC": -2.0}
+    maps, sub = P.table_to_maps({**table, **extra}, ATLAS, DATA / "parcels")
+    assert {k: sub[k] for k in P.ASEG_EXTRA.values()} == {
+        "L-Cerebellum": 1.5, "R-Cerebellum": -1.5, "Brainstem": 0.5, "L-VentralDC": 2.0, "R-VentralDC": -2.0}
+    maps, sub = P.table_to_maps({**table, "L-VentralDC": 1.0}, ATLAS, DATA / "parcels")
+    assert len(sub) == 15
+    # On their own the extra rows colour their meshes without making the table a complete
+    # whole-brain vector, so absent parcels stay unpainted as in any parcel table.
+    some = {k: v for k, v in table.items() if k.startswith("7Networks_LH_Vis_")}
+    maps, sub = P.table_to_maps({**some, "Left-Cerebellum-Cortex": 3.0}, ATLAS, DATA / "parcels")
+    assert sub == {"L-Cerebellum": 3.0}
+    assert (maps["lh"] != 0).any() and not (maps["rh"] != 0).any()
+    # They do not stand in for a missing core structure.
+    no_structure = {k: v for k, v in {**table, **extra}.items() if k != "R-Amygdala"}
+    with pytest.raises(ValueError, match="1 of 14 subcortical structures"):
+        P.table_to_maps(no_structure, ATLAS, DATA / "parcels")
+
+
+def test_freesurfer_lut_names_of_the_extra_rows():
+    for name, structure in [("Left-Cerebellum-Cortex", "L-Cerebellum"), ("Left-Cerebellum", "L-Cerebellum"),
+                            ("L-Cerebellum", "L-Cerebellum"), ("Right-Cerebellum-Cortex", "R-Cerebellum"),
+                            ("Brain-Stem", "Brainstem"), ("Brainstem", "Brainstem"),
+                            ("Left-VentralDC", "L-VentralDC"), ("Right-VentralDC", "R-VentralDC")]:
+        assert P.split_subcortex({name: 1.0}) == ({}, {structure: 1.0})
+    with pytest.raises(ValueError, match="twice"):
+        P.split_subcortex({"Left-Cerebellum-Cortex": 1.0, "L-Cerebellum": 2.0})
+
+
+def test_browser_reader_knows_the_same_names():
+    """parcel-values.js mirrors SUBCORTEX_NAMES; compare the two tables key by key."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    js = ROOT / "comicbrain" / "web" / "core" / "parcel-values.js"
+    out = subprocess.run([node, "--input-type=module", "-e",
+                          f"import {{ SUBCORTEX_NAMES }} from {json.dumps(js.as_uri())};"
+                          "console.log(JSON.stringify(SUBCORTEX_NAMES));"],
+                         capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == P.SUBCORTEX_NAMES
+
+
 def _meta(table):
     pipeline.init_cortex((DATA / "cortex_surface.bin.gz").read_bytes(), (DATA / "cortex_surface.json").read_text())
     maps, sub = P.table_to_maps(table, ATLAS, DATA / "parcels")

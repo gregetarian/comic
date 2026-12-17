@@ -121,19 +121,24 @@ export function valuesToVertexMaps(values, atlas) {
     return out;
 }
 
-// The 14 aseg subcortical structures a cortex + subcortex table may also name. Mirrors
-// comicbrain/parcels.py:SUBCORTEX_NAMES — Comicbrain's mesh names plus the FreeSurferColorLUT spellings.
+// The aseg structures a cortex + subcortex table may also name. Mirrors comicbrain/parcels.py:
+// the 14 core structures (ASEG_SUBCORTEX), which a table names all or none of, and the optional
+// cerebellar cortex, brainstem and ventral diencephalon rows (ASEG_EXTRA). Keys are Comicbrain's
+// mesh names; the FreeSurferColorLUT spellings map onto them.
 const ASEG_SUBCORTEX = ['Thalamus', 'Caudate', 'Putamen', 'Pallidum', 'Hippocampus', 'Amygdala', 'Accumbens']
     .flatMap((s) => [`L-${s}`, `R-${s}`]);
-export const SUBCORTEX_NAMES = Object.fromEntries(ASEG_SUBCORTEX.flatMap((c) => [
-    [c, c], [`${c[0] === 'L' ? 'Left' : 'Right'}-${c.slice(2)}`, c]]));
+const ASEG_EXTRA = ['L-Cerebellum', 'R-Cerebellum', 'Brainstem', 'L-VentralDC', 'R-VentralDC'];
+export const SUBCORTEX_NAMES = Object.fromEntries([...ASEG_SUBCORTEX, ...ASEG_EXTRA].flatMap((c) => [[c, c],
+    ...(c[1] === '-' ? [[`${c[0] === 'L' ? 'Left' : 'Right'}-${c.slice(2)}`, c]] : [])]));
 Object.assign(SUBCORTEX_NAMES, { 'Left-Thalamus-Proper': 'L-Thalamus', 'Right-Thalamus-Proper': 'R-Thalamus',
-    'Left-Accumbens-area': 'L-Accumbens', 'Right-Accumbens-area': 'R-Accumbens' });
+    'Left-Accumbens-area': 'L-Accumbens', 'Right-Accumbens-area': 'R-Accumbens',
+    'Left-Cerebellum-Cortex': 'L-Cerebellum', 'Right-Cerebellum-Cortex': 'R-Cerebellum', 'Brain-Stem': 'Brainstem' });
 
 /** Split a named table into its cortical rows and { structure: value } for the subcortex.
- *  Once a table names any structure it is the complete atlas + 14 vector, so every structure
- *  must be present (the caller checks the parcels); comicbrain/parcels.py:table_to_maps has the
- *  same rule, with an allow_missing escape the browser does not offer. */
+ *  Once a table names any of the 14 core structures it is the complete atlas + 14 vector, so every
+ *  core structure must be present and `complete` tells the caller to require every parcel too. The
+ *  cerebellum, brainstem and ventral DC rows are optional either way. comicbrain/parcels.py:
+ *  table_to_maps has the same rule, with an allow_missing escape the browser does not offer. */
 export function splitSubcortex(names, values) {
     const cortex = { names: [], values: [] }, subcortex = {};
     names.forEach((n, i) => {
@@ -142,11 +147,11 @@ export function splitSubcortex(names, values) {
         if (s in subcortex) throw new Error(`${s} appears twice in the table`);
         subcortex[s] = values[i];
     });
-    const found = Object.keys(subcortex).length;
-    if (found && found < ASEG_SUBCORTEX.length)
-        throw new Error(`${ASEG_SUBCORTEX.length - found} of 14 subcortical structures are missing: `
+    const core = ASEG_SUBCORTEX.filter((s) => s in subcortex).length;
+    if (core && core < ASEG_SUBCORTEX.length)
+        throw new Error(`${ASEG_SUBCORTEX.length - core} of 14 subcortical structures are missing: `
             + ASEG_SUBCORTEX.filter((s) => !(s in subcortex)).join(', '));
-    return { cortex, subcortex: found ? subcortex : null };
+    return { cortex, subcortex: Object.keys(subcortex).length ? subcortex : null, complete: core > 0 };
 }
 
 /** Map a table keyed by region NAME onto parcel order, tolerating the bilateral-name case.

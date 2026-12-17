@@ -287,7 +287,9 @@ export async function loadBaseScene(base = 'data/') {
     for (const [name, info] of Object.entries(manifest.subcortical || {})) {
         const m = firstMesh((await loadGLB(base + info.mesh)).scene);
         const cat = categoryOfStructure(name);
-        push(m, { role: 'anatomy', hemisphere: hemiOfCategory(cat), structure: name, category: cat, variant: null });
+        // show 'valued': drawn only while a parcel table gives the structure a value (renderer.js).
+        push(m, { role: 'anatomy', hemisphere: hemiOfCategory(cat), structure: name, category: cat, variant: null,
+                  ...(info.show === 'valued' ? { onlyValued: true } : {}) });
     }
     return { meshes, manifest, templateBundle, lazySurfaces, base };
 }

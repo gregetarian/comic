@@ -111,6 +111,12 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     const anatomyMat = makeAnatomyMaterial(config.style.anatomy);
     // Opaque subcortical shell, selected per-panel when content.anatomyStyle === 'opaque'.
     const anatomyOpaqueMat = makeOpaqueAnatomyMaterial(config.style.anatomy);
+    // The same shell from both sides, for opaque panels where a parcel table colours some structures.
+    // The back-face shell occludes only what lies behind a structure (so blobs inside it show), and a
+    // coloured neighbour that reaches into its depth would show through it, while the region outline
+    // sees the front face. Front faces make it occlude like the coloured meshes and the outline do.
+    const anatomyOpaqueSolidMat = makeOpaqueAnatomyMaterial(config.style.anatomy);
+    anatomyOpaqueSolidMat.side = THREE.DoubleSide;
     // Depth-only version of that shell (same BackSide), folded into the edge/outline clip so
     // cortical voxel edges + cortex lines BEHIND the opaque subcortex are occluded, not drawn through.
     const anatomyClipDepthMat = makeHardOccluderDepthMaterial(THREE.FrontSide);
@@ -118,7 +124,8 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // Subcortical structures named in a parcel table are drawn flat in their value's colour
     // (recolorSubcortex); the rest keep the glass/opaque shell chosen per panel.
     const anatomyValueMat = makeValueAnatomyMaterial();
-    let subcortexValued = { overlay: -1, meshes: new Set() };
+    // structures: every structure that overlay's table names, coloured or below its threshold.
+    let subcortexValued = { overlay: -1, meshes: new Set(), structures: new Set() };
     const cortexMeshes = sceneModel.meshes.filter((tm) => tm.meta.role === 'cortex').map((tm) => tm.mesh);
     const surfaceVariants = [...new Set(sceneModel.meshes
         .filter((tm) => tm.meta.role === 'cortex' && tm.meta.variant)
@@ -589,7 +596,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             a.needsUpdate = true;
             meshes.add(tm.mesh);
         }
-        subcortexValued = { overlay, meshes };
+        subcortexValued = { overlay, meshes, structures: new Set(Object.keys(overlays[overlay]?.subcortexValues || {})) };
     }
     recolor();
 
@@ -857,7 +864,12 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         }
         return globalVis();
     }
-    const meshVisible = (content, meta) => visible(content, meta, visStyleFor(meta));
+    // A structure shown only with a value (scene.json show 'valued', such as the ventral
+    // diencephalon) draws while the shown overlay's parcel table names it, and never otherwise.
+    const tableNames = (structure) => subcortexValued.overlay >= 0
+        && !config.style.overlays?.[subcortexValued.overlay]?.hidden && subcortexValued.structures.has(structure);
+    const meshVisible = (content, meta) => visible(content, meta, visStyleFor(meta))
+        && !(meta.onlyValued && !tableNames(meta.structure));
 
     function panelAABB(content) {
         const boxes = [];
@@ -953,6 +965,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         writeSlice(cortexFrontDepthMat.uniforms, slice);
         writeSlice(anatomyMat.uniforms, slice);
         writeSlice(anatomyOpaqueMat.uniforms, slice);
+        writeSlice(anatomyOpaqueSolidMat.uniforms, slice);
         writeSlice(anatomyValueMat.uniforms, slice);
         writeSlice(anatomyClipDepthMat.uniforms, slice);
         for (let i = 0; i < N; i++) writeSlice(uniforms[i], slice);   // voxel + its edge depth material
@@ -1127,8 +1140,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             // (anatomy meshes are shared) so an opaque panel doesn't bleed into the next.
             const opaqueAnat = def.content && def.content.anatomyStyle === 'opaque';
             const valued = subcortexValued.overlay >= 0 && !config.style.overlays?.[subcortexValued.overlay]?.hidden;
+            const opaqueMat = valued && subcortexValued.meshes.size ? anatomyOpaqueSolidMat : anatomyOpaqueMat;
             for (const m of anatomyMeshes)
-                m.material = valued && subcortexValued.meshes.has(m) ? anatomyValueMat : (opaqueAnat ? anatomyOpaqueMat : anatomyMat);
+                m.material = valued && subcortexValued.meshes.has(m) ? anatomyValueMat : (opaqueAnat ? opaqueMat : anatomyMat);
 
             // The colour veil stays anchored to each overlay's own depth range. The separate hard
             // gate uses the visible anatomical shell (or the panel range for volume-only figures).
@@ -1374,6 +1388,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         glassMat.uniforms.uColor.value.set(s.glass.color ?? '#ffffff');
         anatomyMat.uniforms.uColor.value.set(s.anatomy.color ?? s.glass.color ?? '#ffffff');
         anatomyOpaqueMat.uniforms.uColor.value.set(s.anatomy.opaqueColor ?? s.anatomy.color ?? s.glass.color ?? '#ffffff');
+        anatomyOpaqueSolidMat.uniforms.uColor.value.copy(anatomyOpaqueMat.uniforms.uColor.value);
         cortexOutline.outlineMaterial.uniforms.uLineWidth.value = s.outline.width;
         cortexOutline.outlineMaterial.uniforms.uThreshold.value = s.outline.threshold;
         // Line COLOURS are pushed here and nowhere else. They used to be baked in at pass
@@ -1503,7 +1518,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     // Mesh geometries are NOT disposed — they're owned by the app and reused across
     // rebuilds; only this engine's materials, outline passes, and targets are freed.
     function dispose() {
-        glassMat.dispose(); cortexFrontDepthMat.dispose(); anatomyMat.dispose(); anatomyOpaqueMat.dispose(); anatomyValueMat.dispose(); anatomyClipDepthMat.dispose();
+        glassMat.dispose(); cortexFrontDepthMat.dispose(); anatomyMat.dispose(); anatomyOpaqueMat.dispose(); anatomyOpaqueSolidMat.dispose(); anatomyValueMat.dispose(); anatomyClipDepthMat.dispose();
         for (const m of voxelMats) m.dispose();
         for (const t of peakTextures) t?.dispose();
         for (const l of peakLuts) l?.tex.dispose();

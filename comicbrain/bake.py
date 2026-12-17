@@ -94,6 +94,8 @@ def bake(demo_nifti=None):
          "structureCategories": list(P.STRUCTURE_CATEGORIES),
          "hasWhiteSurface": False}, indent=2))
 
+    bake_valued_subcortex(DATA)
+
     # keep the browser's Pyodide copy byte-identical to the canonical pipeline
     shutil.copy2(PKG / "pipeline.py", WEB / "pyodide" / "pipeline.py")
 
@@ -442,6 +444,37 @@ def bake_surface_sidecar(out_dir=None):
     print(f"Baked surface sidecar -> {out/'cortex_surface.bin.gz'} "
           f"(lh {layout['lh']['nverts']} + rh {layout['rh']['nverts']} verts)")
     return out / "cortex_surface.bin.gz"
+
+
+def bake_valued_subcortex(out_dir=None):
+    """Bake the structures drawn only while a parcel table gives them a value
+    (subcortical.VALUED_LABELS: the left and right ventral diencephalon) from the shipped aseg
+    (aseg_uint8.bin.gz, fsaverage's own aseg) and list them in scene.json with show 'valued'.
+    Standalone and repeatable: it needs no MNE download and leaves the other assets as they are.
+    """
+    from .export import export_mesh
+    from .subcortical import LABEL_COLORS, VALUED_LABELS, extract_structure
+    out = Path(out_dir) if out_dir else DATA
+    meta = json.loads((out / "aseg.json").read_text())
+    aseg = np.frombuffer(gzip.decompress((out / "aseg_uint8.bin.gz").read_bytes()), dtype=np.uint8)
+    aseg = aseg.reshape(meta["dims"], order=meta.get("order", "C"))
+    affine = np.array(meta["affine"])
+    sp = out / "scene.json"
+    text = sp.read_text()
+    scene = json.loads(text)
+    sub = scene.setdefault("subcortical", {})
+    (out / "subcortical").mkdir(exist_ok=True)
+    for label, name in VALUED_LABELS.items():
+        mesh = extract_structure(aseg, affine, label)
+        if mesh is None:
+            continue
+        rel = f"subcortical/{name.lower().replace('-', '_')}.glb"
+        color = LABEL_COLORS[name]
+        vc = (np.array([*color, 1.0]) * 255).astype(np.uint8)
+        export_mesh(mesh, out / rel, vertex_colors=np.tile(vc, (len(mesh.vertices), 1)))
+        sub[name] = {"mesh": rel, "role": "interior", "color": list(color), "show": "valued"}
+        print(f"Baked {name} (shown only with a value) -> {out / rel}")
+    sp.write_text(json.dumps(scene, indent=2) + ("\n" if text.endswith("\n") else ""))
 
 
 if __name__ == "__main__":
