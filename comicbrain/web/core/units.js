@@ -5,14 +5,6 @@
 
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
-export const lerp = (a, b, t) => a + (b - a) * t;
-
-export const lerp3 = (a, b, t) => [
-    a[0] + (b[0] - a[0]) * t,
-    a[1] + (b[1] - a[1]) * t,
-    a[2] + (b[2] - a[2]) * t,
-];
-
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];

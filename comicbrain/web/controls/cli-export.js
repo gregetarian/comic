@@ -15,12 +15,6 @@ const copyJSON = (value) => JSON.parse(JSON.stringify(value));
 // Quoting alone does not prevent an input called --help.nii.gz being parsed as an option.
 const positionalPath = (path) => path.startsWith('-') ? `./${path}` : path;
 
-/** Retained for callers that need to distinguish grid and freely placed layouts. */
-export function isFreeFigure(config) {
-    const L = config.layout || {};
-    return L.mode === 'free' || (L.panels || []).some((p) => p.place || p.rotate || p.slice);
-}
-
 /** All browser figures need a recipe, including a single unzoomed grid overlay. */
 export function usesFigureSpec(_config, overlays = [], _panelZoomUsed = false) {
     return overlays.length > 0;

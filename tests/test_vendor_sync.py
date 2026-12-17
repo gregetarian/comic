@@ -7,12 +7,46 @@ nothing to drift to @latest). This test asserts:
   - every vendored file the importmap / font link points at actually exists,
   - index.html no longer references a CDN (so a render can't silently depend on the network).
 """
+import json
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "comicbrain" / "web"
 VENDOR = WEB / "vendor"
+
+
+class _Loads(HTMLParser):
+    """Collect the URLs a browser fetches while loading the page."""
+
+    def __init__(self):
+        super().__init__()
+        self.urls, self._importmap = [], None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("src") and tag in ("script", "img", "iframe", "source", "audio", "video"):
+            self.urls.append(a["src"])
+        rels = set((a.get("rel") or "").split())
+        if tag == "link" and rels & {"stylesheet", "preload", "modulepreload", "icon", "manifest"}:
+            self.urls.append(a.get("href", ""))
+        self._importmap = "" if (tag == "script" and a.get("type") == "importmap") else None
+
+    def handle_data(self, data):
+        if self._importmap is not None:
+            self._importmap += data
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._importmap is not None:
+            self.urls += list(json.loads(self._importmap)["imports"].values())
+            self._importmap = None
+
+
+def _fetched_urls(index):
+    loads = _Loads()
+    loads.feed(index)
+    return loads.urls + re.findall(r"""import\(\s*['"]([^'"]+)""", index)
 
 
 def test_vendor_assets_in_sync():
@@ -40,9 +74,11 @@ def test_vendor_assets_in_sync():
     missing = [str(p.relative_to(ROOT)) for p in must if not p.exists()]
     assert not missing, f"missing vendored files: {missing}"
 
-    # no CDN references in the shipped page (offline determinism)
-    assert "cdn.jsdelivr" not in index and "https://" not in index.split("<style>")[0], (
-        "index.html still references a CDN — renders must be fully offline")
+    # nothing the page loads comes from the network (offline determinism). Search-engine metadata
+    # (the canonical link, Open Graph tags, JSON-LD) names URLs that the browser never fetches.
+    remote = [u for u in _fetched_urls(index) if u.startswith(("http:", "https:", "//"))]
+    assert "cdn.jsdelivr" not in index and not remote, (
+        f"index.html loads {remote or 'a CDN'}; renders must be fully offline")
 
     print(f"PASS — three {idx_ver} vendored offline; importmap + VERSION + files all agree")
 

@@ -14,7 +14,7 @@
  * core/grid.js:freeRect — so a figure places identically at any render size.
  */
 import { VIEWS, VIEW_ORDER, applyView, panelViewName } from '../core/views.js?v=fslr-v2';
-import { add, sub, dot, scale, normalize } from '../core/units.js?v=depth-auto-v3';
+import { add, sub, dot, scale, normalize } from '../core/units.js?v=ui-v1';
 import { WORLD_AXES, rotateAroundWorldAxis, snapPlaneForAxis } from '../core/rotation.js?v=depth-auto-v3';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

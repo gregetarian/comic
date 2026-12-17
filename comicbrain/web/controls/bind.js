@@ -47,11 +47,13 @@ function infoLabel(rangeEl, tip) {
     label.classList.add('has-info'); label.title = tip;
     label.addEventListener('click', (e) => { e.stopPropagation(); showInfo(label, tip); });
 }
-/** A small ⓘ button after a toggle/select that pops its info. */
+/** A small ⓘ button after a toggle/select that pops its info (hidden with it when the control
+ *  is an advanced one). */
 function infoIcon(afterEl, tip) {
     if (!afterEl || !tip) return;
     const b = document.createElement('button');
-    b.className = 'info'; b.type = 'button'; b.textContent = 'i'; b.title = tip; b.setAttribute('aria-label', 'info');
+    b.className = afterEl.classList.contains('adv') ? 'info adv' : 'info';
+    b.type = 'button'; b.textContent = 'i'; b.title = tip; b.setAttribute('aria-label', 'info');
     b.addEventListener('click', (e) => { e.stopPropagation(); showInfo(b, tip); });
     afterEl.insertAdjacentElement('afterend', b);
 }
@@ -123,8 +125,9 @@ const slider = (id, value, oninput, opts) => bindRange($(id), value, oninput, op
 const toggle = (id, active, onchange) => bindToggle($(id), active, onchange, TIPS[id]);
 const color = (id, value, oninput) => bindColor($(id), value, oninput, TIPS[id]);
 
-function sw(labelText) {
-    const wrap = document.createElement('div'); wrap.className = 'sw';
+/** A labelled slider; `advanced` ones show only with "advanced settings" ticked. */
+function sw(labelText, advanced = false) {
+    const wrap = document.createElement('div'); wrap.className = advanced ? 'sw adv' : 'sw';
     const span = document.createElement('span'); span.textContent = labelText;
     const range = document.createElement('input'); range.type = 'range';
     wrap.append(span, range);
@@ -265,7 +268,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
             });
             g.append(repSel, subcortWrap);
             if (!categorical) {
-                const colorBy = document.createElement('select'); colorBy.className = 'btn color-by';
+                const colorBy = document.createElement('select'); colorBy.className = 'btn color-by adv';
                 for (const [value, label] of [['peak', 'colour: peak'], ['surface', 'colour: surface']]) {
                     const o = document.createElement('option'); o.value = value; o.textContent = label; colorBy.append(o);
                 }
@@ -317,7 +320,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         const edges = btn('Edges');
         bindToggle(edges, os.edges.enabled !== false, (on) => set({ voxel: { edges: { enabled: on } } }), 'Blob edge outlines.');
         g.append(edges);
-        const edgeMode = document.createElement('select'); edgeMode.className = 'btn edge-mode';
+        const edgeMode = document.createElement('select'); edgeMode.className = 'btn edge-mode adv';
         for (const [value, label] of [['outer', 'edge: outer'], ['full', 'edge: full']]) {
             const o = document.createElement('option'); o.value = value; o.textContent = label; edgeMode.append(o);
         }
@@ -333,7 +336,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         ovRange(balpha.range, os.opacity ?? 1, (v) => { set({ voxel: { opacity: v } }); engine.applyStyle(); }, { min: 0.05, max: 1, step: 0.05 }, 'Statistical-blob opacity. Below 1, manual depth mode allows translucent overlap and therefore approximate draw-order sorting. Nearest-blobs and full-anatomy modes still keep only the nearest eligible surface at each pixel.', (v) => ({ voxel: { opacity: v } }));
         g.append(balpha.wrap);
 
-        const ea = sw('edge \u03b1');
+        const ea = sw('edge \u03b1', true);
         ovRange(ea.range, os.edges.opacity ?? 1, (v) => { set({ voxel: { edges: { opacity: v } } }); engine.applyStyle(); }, { min: 0, max: 1, step: 0.05 }, 'Blob outline (edge line) opacity.', (v) => ({ voxel: { edges: { opacity: v } } }));
         g.append(ea.wrap);
 
@@ -341,7 +344,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         ovRange(ew.range, os.edges.width, (v) => { set({ voxel: { edges: { width: v } } }); engine.applyStyle(); }, { min: 0.3, max: 3, step: 0.1 }, 'Voxel edge thickness.', (v) => ({ voxel: { edges: { width: v } } }));
         g.append(ew.wrap);
 
-        const depthCut = sw('depth cut');
+        const depthCut = sw('depth cut', true);
         ovRange(depthCut.range, os.depthCut ?? 0, (v) => { set({ voxel: { depthCut: v } }); engine.applyStyle(); },
                 { min: 0, max: 0.98, step: 0.02 },
                 'Manual viewer-relative slab gate for this overlay. 0 keeps its full depth; higher values retain a progressively thinner front portion (for example, dorsal activation while suppressing thalamus). This gate is applied first and remains active in both automatic depth modes.',
@@ -366,23 +369,23 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         infoIcon(depthMode, 'Per-pixel depth ownership for this overlay. Manual uses only the depth-cut slider. Nearest blobs keeps the closest statistical surface only where projected blobs overlap. Full anatomy additionally lets nearer cortex, subcortex and an active MRI cut face hide the blob. It is recomputed continuously for every panel as the brain rotates.');
         g.append(depthCut.wrap);
 
-        const veil = sw('veil');
+        const veil = sw('veil', true);
         ovRange(veil.range, os.veil.strength, (v) => { set({ voxel: { veil: { strength: v } } }); engine.applyStyle(); }, { min: 0, max: 1, step: 0.02 }, 'Depth colour veil — fades deeper voxels toward white without hiding them.', (v) => ({ voxel: { veil: { strength: v } } }));
         g.append(veil.wrap);
 
-        const veilk = sw('veil log');
+        const veilk = sw('veil log', true);
         ovRange(veilk.range, os.veil.k, (v) => { set({ voxel: { veil: { k: v } } }); engine.applyStyle(); }, { min: 0.1, max: 20, step: 0.1 }, 'Colour-veil depth curve (log steepness).', (v) => ({ voxel: { veil: { k: v } } }));
         g.append(veilk.wrap);
 
-        const em = sw('emissive');
+        const em = sw('emissive', true);
         ovRange(em.range, os.emissive, (v) => { set({ voxel: { emissive: v } }); engine.applyStyle(); }, { min: 0, max: 1, step: 0.02 }, 'Flat colormap-colour brightness.', (v) => ({ voxel: { emissive: v } }));
         g.append(em.wrap);
 
-        const sp = sw('specular');
+        const sp = sw('specular', true);
         ovRange(sp.range, os.specular, (v) => { set({ voxel: { specular: v } }); engine.applyStyle(); }, { min: 0, max: 0.6, step: 0.01 }, 'Glossiness — specular glint amount.', (v) => ({ voxel: { specular: v } }));
         g.append(sp.wrap);
 
-        const sh = sw('shine');
+        const sh = sw('shine', true);
         ovRange(sh.range, os.shininess, (v) => { set({ voxel: { shininess: v } }); engine.applyStyle(); }, { min: 1, max: 200, step: 1 }, 'Highlight tightness.', (v) => ({ voxel: { shininess: v } }));
         g.append(sh.wrap);
 

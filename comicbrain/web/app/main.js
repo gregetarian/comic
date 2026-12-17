@@ -19,12 +19,12 @@ import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
 import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=vinfl-v3';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=thr-v1';
-import { createEngine } from '../scene/renderer.js?v=speed-v1';
+import { createEngine } from '../scene/renderer.js?v=ui-v1';
 import { createColorbar } from '../controls/colorbar.js?v=vinfl-v3';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=vinfl-v3';
-import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=fslr-v2';
-import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=fslr-v2';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=ui-v1';
+import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=ui-v1';
+import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=ui-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
 import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=fslr-v2';
 import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v2';
@@ -256,6 +256,17 @@ async function main() {
     });
     // Minimise/restore the bottom control panel (frees the collapsed height for the brains).
     document.getElementById('c-min').addEventListener('click', () => { document.body.classList.toggle('ctrl-min'); fit(); });
+    // "advanced settings" shows the expert controls (class adv); this browser remembers the choice.
+    const adv = document.getElementById('c-advanced');
+    if (adv) {
+        try { adv.checked = localStorage.getItem('comicbrain.advanced') === '1'; } catch { /* storage blocked: basic view */ }
+        document.body.classList.toggle('show-adv', adv.checked);
+        adv.addEventListener('change', () => {
+            document.body.classList.toggle('show-adv', adv.checked);
+            try { localStorage.setItem('comicbrain.advanced', adv.checked ? '1' : '0'); } catch { /* not remembered */ }
+            fit();
+        });
+    }
     // Whole-canvas zoom controls (the brains are a fixed size; these reframe the canvas).
     const zc = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
     zc('c-zoom-in', () => engine.zoomViewAt(1.2, canvas.clientWidth / 2, canvas.clientHeight / 2));
@@ -328,7 +339,7 @@ function setupTemplateQA() {
 }
 
 /** Headless render (comicbrain render): fixed-size figure, overlays from the manifest's
- *  array .bin files, a few frames, then window.__GB_DONE__ for the Playwright screenshot. */
+ *  array .bin files, one frame, then window.__GB_DONE__ for the Playwright screenshot. */
 async function runHeadless() {
     for (const sel of ['#controls', '.kapow-toggle', '.title']) {
         const el = document.querySelector(sel); if (el) el.style.display = 'none';

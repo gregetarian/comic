@@ -1,8 +1,36 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Comicbrain: Compose and Overlay Multiple Images on Clear Brains</title>
+  <meta name="description" content="Make publication-ready 3D brain figures in your browser: glass brains, cortical surface maps and parcellation plots from NIfTI, GIFTI, CIFTI or parcel tables. Free, open source and scriptable.">
+  <link rel="canonical" href="https://gregetarian.github.io/comic/">
+  <link rel="help" type="text/plain" href="llms.txt" title="Guide for language models">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gregetarian.github.io/comic/">
+  <meta property="og:title" content="Comicbrain: Compose and Overlay Multiple Images on Clear Brains">
+  <meta property="og:description" content="Publication-ready 3D brain figures in the browser, from Python or the command line: glass brains, cortical surfaces and parcellations, with several maps on one brain.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/gregetarian/comic/main/figures/readme/composition.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Comicbrain",
+    "alternateName": "COMIC: Compose and Overlay Multiple Images on Clear Brains",
+    "url": "https://gregetarian.github.io/comic/",
+    "sameAs": "https://github.com/gregetarian/comic",
+    "description": "Comicbrain makes publication-ready 3D figures of neuroimaging results: statistical maps drawn as smooth blobs inside a glass brain with inked fold lines, maps painted on the cortical surface, and one value per parcel on a cortical atlas. It reads NIfTI volumes in MNI152 space, fsaverage and HCP fs_LR 32k surface maps (GIFTI, MGH, CIFTI) and parcel tables, runs in the web browser with no installation, and renders the same figures headlessly from Python or the command line.",
+    "applicationCategory": "DesignApplication",
+    "applicationSubCategory": "Neuroimaging visualisation",
+    "operatingSystem": "Any; runs in a web browser, and from Python 3.9 or later",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "license": "https://opensource.org/licenses/MIT",
+    "softwareHelp": { "@type": "CreativeWork", "url": "https://github.com/gregetarian/comic/blob/main/docs/usage.md" },
+    "keywords": "neuroimaging, glass brain, brain visualisation, brain plot, fMRI, MRI, NIfTI, GIFTI, CIFTI, cortical surface, fsaverage, fs_LR, parcellation, Schaefer, Desikan-Killiany, publication figures"
+  }
+  </script>
   <!-- Computer Modern (LaTeX roman) web font for the colorbar ticks — vendored offline (web/vendor/). -->
   <link rel="stylesheet" href="./vendor/cm-fonts/fonts.css">
   <style>
@@ -221,13 +249,23 @@
     .ctrl-min:hover { color: #444; }
     body.ctrl-min .ctrl-min { transform: rotate(180deg); }
     body.ctrl-min #controls > .row, body.ctrl-min #controls > #overlay-rows { display: none; }
-    .row { display: flex; align-items: center; gap: 16px; padding: 6px 14px; white-space: nowrap;
+    /* Expert controls (class adv) show only with "advanced settings" ticked in the header bar.
+       Hidden controls keep their ids, state and recipe fields; only their display changes. */
+    body:not(.show-adv) .adv { display: none !important; }
+    .adv-toggle { margin-right: auto; padding-left: 12px; display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10px; color: #888; cursor: pointer; user-select: none; }
+    .adv-toggle:hover { color: #333; }
+    .adv-toggle input { margin: 0; width: 11px; height: 11px; cursor: pointer; }
+    body.ctrl-min .adv-toggle { visibility: hidden; }
+    /* Rows wrap, group by group, so every control stays in view at any window width (a group
+       wider than the window wraps inside itself). */
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 14px; white-space: nowrap;
       overflow-x: auto; overflow-y: hidden; min-height: 56px; scrollbar-width: thin; }
     .row + .row { border-top: 1px solid #ececec; }
     .overlay-row { background: #fcfcfc; }
     .ov-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
     .btn.rm { color: #c0392b; font-weight: 700; padding: 2px 7px; line-height: 1; }
-    .grp { display: flex; align-items: center; gap: 6px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .grp + .grp { border-left: 1px solid #e3e3e3; padding-left: 16px; }
     .lab { font-size: 9px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; }
     .sw { display: flex; flex-direction: column; align-items: center; gap: 1px; }
@@ -302,6 +340,14 @@
   </style>
 </head>
 <body>
+  <noscript>
+    <div style="padding: 24px; max-width: 760px; font: 15px/1.5 sans-serif;">
+      <h1>Comicbrain</h1>
+      <p>Comicbrain makes publication-ready 3D figures of brain maps: glass brains with smooth blobs and inked fold lines, maps painted on the cortical surface, and parcellation plots, with several maps on one brain. This page is the in-browser app and needs JavaScript.</p>
+      <p>To script figures, install the package with <code>pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"</code> and <code>python -m playwright install chromium</code>, then run <code>comicbrain render --example language -o language.png</code>.</p>
+      <p>See the <a href="https://github.com/gregetarian/comic">source code and documentation</a> and the <a href="llms.txt">guide for language models</a>.</p>
+    </div>
+  </noscript>
   <div id="viewer">
     <div class="title">Comicbrain <span>· in-browser glass brain</span></div>
     <div id="loading">Loading brain…</div>
@@ -310,7 +356,10 @@
   </div>
   <div id="controls">
     <!-- thin header: minimise / restore the whole control panel -->
-    <div class="ctrl-bar"><button id="c-min" class="ctrl-min" title="Minimise / restore the control panel">▾</button></div>
+    <div class="ctrl-bar">
+      <label class="adv-toggle" title="Show expert controls: line density and order, lighting, cut-face MRI, template QA, and each overlay's depth, veil, edge and shading settings"><input type="checkbox" id="c-advanced"> advanced settings</label>
+      <button id="c-min" class="ctrl-min" title="Minimise / restore the control panel">▾</button>
+    </div>
     <!-- Global surface row -->
     <div class="row">
       <div class="grp">
@@ -338,28 +387,28 @@
         <button class="btn" id="c-inflate">Inflate</button>
         <button class="btn" id="c-surface-all" title="Project all loaded maps onto the cortical surface (and back) — keeps the cel-shaded glass look. First use loads the cortical surface, then re-meshes.">Surface</button>
         <button class="btn active" id="c-outline">Outline</button>
-        <button class="btn" id="c-slice-anat" title="Cut MRI: when a panel is sliced (the ✂ button in Free Canvas), paint the anatomical T1 cross-section — white/gray matter, like a coronal MRI — on the exposed cut face. Loads a small anatomy volume on first use.">Cut MRI</button>
-        <button class="btn" id="c-cut-overlay" title="Put each thresholded statistical map on the exposed MRI face. These map controls do not change the anatomical MRI.">Cut map</button>
-        <span class="cut-map-options" id="c-cut-map-options">
+        <button class="btn adv" id="c-slice-anat" title="Cut MRI: when a panel is sliced (the ✂ button in Free Canvas), paint the anatomical T1 cross-section — white/gray matter, like a coronal MRI — on the exposed cut face. Loads a small anatomy volume on first use.">Cut MRI</button>
+        <button class="btn adv" id="c-cut-overlay" title="Put each thresholded statistical map on the exposed MRI face. These map controls do not change the anatomical MRI.">Cut map</button>
+        <span class="cut-map-options adv" id="c-cut-map-options">
           <span class="sw" title="Statistical map only: search this total depth around the cut and show the strongest surviving voxel. Use 0 mm for the exact cut plane."><span>map depth</span><input type="number" class="thrbox" id="c-cut-slab" value="80" min="0" max="80" step="0.5"><span>mm</span></span>
           <span class="sw" title="Statistical map only: Smooth blends neighbouring source voxels; voxel-sharp preserves their block boundaries."><span>map pixels</span><select class="btn" id="c-cut-interp"><option value="linear">smooth</option><option value="nearest">voxel-sharp</option></select></span>
         </span>
-        <button class="btn" id="c-template-qa" title="Inspect the declared template assets, shared transform, and measured T1↔pial alignment">Template QA</button>
+        <button class="btn adv" id="c-template-qa" title="Inspect the declared template assets, shared transform, and measured T1↔pial alignment">Template QA</button>
         <div class="sw" title="Cortex surface opacity. Only the nearest cortical surface at each pixel contributes: deeper folds do not stack alpha. Above 1, face-on cortex progressively becomes opaque."><span>cortex α</span><input type="range" id="c-cortex"></div>
         <div class="sw" title="Anatomical background colour for cortex and subcortex"><span>brain</span><input type="color" class="swatch" id="c-brain-color"></div>
-        <div class="sw"><span>edge thr</span><input type="range" id="c-outline-thresh"></div>
+        <div class="sw adv"><span>edge thr</span><input type="range" id="c-outline-thresh"></div>
         <div class="sw"><span>line w</span><input type="range" id="c-outline-width"></div>
-        <div class="sw"><span>vox α</span><input type="range" id="c-outline-overvox"></div>
-        <div class="sw"><span>line order</span><select class="btn" id="c-voxel-line-mode"><option value="alpha">alpha mix</option><option value="depth">true depth</option></select></div>
+        <div class="sw adv"><span>vox α</span><input type="range" id="c-outline-overvox"></div>
+        <div class="sw adv"><span>line order</span><select class="btn" id="c-voxel-line-mode"><option value="alpha">alpha mix</option><option value="depth">true depth</option></select></div>
         <div class="sw"><span>sulci</span><select class="btn" id="c-outline-sulci"><option value="landmarks">landmarks</option><option value="all">all</option></select></div>
       </div>
       <div class="grp">
         <span class="lab">Lines</span>
         <div class="sw"><span>cortex</span><input type="color" class="swatch" id="c-line-color"></div>
-        <div class="sw"><span>subcort</span><input type="color" class="swatch" id="c-line-anat-color"></div>
-        <div class="sw"><span>outline</span><input type="color" class="swatch" id="c-sil-color"></div>
-        <div class="sw"><span>outline w</span><input type="range" id="c-sil-width"></div>
-        <button class="btn" id="c-sil-reset" title="Drop the separate outer-contour colour and width and go back to inheriting them from the cortex lines">Reset</button>
+        <div class="sw adv"><span>subcort</span><input type="color" class="swatch" id="c-line-anat-color"></div>
+        <div class="sw adv"><span>outline</span><input type="color" class="swatch" id="c-sil-color"></div>
+        <div class="sw adv"><span>outline w</span><input type="range" id="c-sil-width"></div>
+        <button class="btn adv" id="c-sil-reset" title="Drop the separate outer-contour colour and width and go back to inheriting them from the cortex lines">Reset</button>
       </div>
       <div class="grp">
         <span class="lab">Parcels</span>
@@ -369,7 +418,7 @@
         <div class="sw"><span>border</span><input type="color" class="swatch" id="c-parc-color"></div>
         <div class="sw"><span>border w</span><input type="range" id="c-parc-width"></div>
       </div>
-      <div class="grp">
+      <div class="grp adv">
         <span class="lab">Light</span>
         <div class="sw"><span>direct</span><input type="range" id="c-directional"></div>
         <div class="sw"><span>ambient</span><input type="range" id="c-ambient"></div>
@@ -414,7 +463,7 @@
             <li><b>Colormap</b> swatch + <b>auto / sequential / diverging</b> scale.</li>
             <li><b>blocky / smooth / surface</b> — voxel cubes, isosurface, or projected onto the cortex.</li>
             <li><b>thr</b> statistical threshold · <b>k</b> cluster extent · colour limits, gamma, veil and edges. <b>depth cut</b> manually keeps a front slab; its menu can instead give each pixel to the <b>nearest blob</b> or to the nearest surface across the <b>full anatomy</b>.</li>
-            <li>👁 hide · ✕ remove · drag the <b>name</b> to reorder (later overlays draw on top).</li>
+            <li>👁 hide · ✕ remove · drag the <b>name</b> to reorder (where overlays meet, the higher row draws on top).</li>
           </ul>
         </section>
         <section>
@@ -423,6 +472,10 @@
             <li><b>Inflate</b> pial↔inflated cortex · <b>Surface</b> project all maps onto the cortex · <b>Outline</b> the cortex lines.</li>
             <li><b>cortex α</b> glass opacity · <b>brain</b> cortex/subcortex colour · <b>edge thr</b> / <b>line w</b> cortex-line density and thickness · <b>line order</b> chooses alpha mixing or true physical depth; a cortex line is always drawn over a blob behind it, and <b>vox α</b> (alpha mixing only) sets its strength where a volume lies in front. A map painted on the cortex never hides its fold lines.</li>
             <li><b>Cut MRI</b> — on a sliced panel, reveal the native 1 mm anatomical T1 cross-section. <b>Cut map</b> adds thresholded NIfTI values; <b>map depth</b> searches around the plane for activation and <b>map pixels</b> controls only that statistical overlay.</li>
+          </ul>
+          <h3>Advanced settings</h3>
+          <ul>
+            <li>Tick <b>advanced settings</b> at the top of the control panel to show expert controls: <b>edge thr</b>, <b>line order</b>, <b>vox α</b>, separate subcortex and outline line styles, lighting, <b>Cut MRI</b>, <b>Template QA</b>, and each overlay's colour source, edge style, depth gating, veil and shading. Hidden controls keep their settings.</li>
           </ul>
           <h3>Layouts</h3>
           <ul>
@@ -484,7 +537,7 @@
   }
   </script>
   <script type="module">
-    import('./app/main.js?v=speed-v1').catch((err) => {
+    import('./app/main.js?v=ui-v1').catch((err) => {
       console.error(err);
       const el = document.getElementById('loading');
       if (el) el.textContent = 'Error: ' + err.message;

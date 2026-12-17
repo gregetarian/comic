@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { det3, normalize, cross, sub } from './units.js';
 import { resolveCamera, cameraBasis, PLANES } from './cameras.js';
-import { aabbOfPositions, mergeAABB, frameContent, viewDepthRangeOfPositions } from './framing.js';
+import { mergeAABB, frameContent, viewDepthRangeOfPositions } from './framing.js';
 import { layoutGrid, freeRect } from './grid.js';
 import { visible } from './visibility.js';
 import { outlinePlan } from './outline-plan.js';
@@ -15,7 +15,7 @@ import { valueToT, resolveColormap, loadColormaps, sampleLUT, deriveMaxAbs, colo
 import { normalizeConfig, validateConfig, overlayStyle, DEFAULTS } from './config-schema.js';
 import { applyView, panelViewName, VIEWS } from './views.js';
 import { resolveConfig } from './presets.js';
-import { isFreeFigure, usesFigureSpec, buildSpec, buildRenderText } from '../controls/cli-export.js';
+import { usesFigureSpec, buildSpec, buildRenderText } from '../controls/cli-export.js';
 import { rotateAroundWorldAxis, snapPlaneForAxis, wrapDegrees } from './rotation.js';
 import { normalizeTemplateBundle, validateTemplateBundle } from './template-bundle.js';
 
@@ -151,10 +151,10 @@ test('frameContent fits the AABB with margin and centres on it', () => {
     assert.deepEqual(f.lookAt.map((x) => Math.round(x)), [0, -15, 5]);
 });
 
-test('aabb helpers merge correctly', () => {
-    const a = aabbOfPositions(new Float32Array([0, 0, 0, 10, 0, 0]));
-    const b = aabbOfPositions(new Float32Array([-5, 2, 0]));
-    const m = mergeAABB([a, b]);
+test('mergeAABB spans every box and skips missing ones', () => {
+    const a = { min: [0, 0, 0], max: [10, 0, 0] };
+    const b = { min: [-5, 2, 0], max: [-5, 2, 0] };
+    const m = mergeAABB([a, null, b]);
     assert.deepEqual(m.min, [-5, 0, 0]);
     assert.deepEqual(m.max, [10, 2, 0]);
 });
@@ -543,14 +543,7 @@ test('normalizeConfig accepts a place-based panel (free mode) and preserves rota
     assert.equal(cfg.layout.panels[0].slice.mode, 'bite');
 });
 
-// --- CLI export: free figures emit --spec figure.json; grids keep --grid/--views ---
-test('isFreeFigure detects free mode / place / rotate / slice', () => {
-    assert.equal(isFreeFigure({ layout: { mode: 'free', panels: [] } }), true);
-    assert.equal(isFreeFigure({ layout: { mode: 'grid', panels: [{ cell: { row: 0, col: 0 } }] } }), false);
-    assert.equal(isFreeFigure({ layout: { panels: [{ place: { x: 0, y: 0, w: 1, h: 1 } }] } }), true);
-    assert.equal(isFreeFigure({ layout: { panels: [{ cell: { row: 0, col: 0 }, rotate: { yaw: 10 } }] } }), true);
-});
-
+// --- CLI export: every browser figure with an overlay is replayed from a --spec recipe ---
 test('usesFigureSpec preserves every grid style through a recipe', () => {
     const grid = { layout: { mode: 'grid', panels: [{ cell: { row: 0, col: 0 } }] } };
     assert.equal(usesFigureSpec(grid, [{ meta: { name: 'one.nii.gz' } }], false), true);

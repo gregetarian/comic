@@ -8,9 +8,9 @@
  */
 import * as THREE from 'three';
 import { layoutGrid, freeRect } from '../core/grid.js?v=depth-auto-v3';
-import { frameContent, mergeAABB, viewDepthRange, viewDepthRangeOfPositions } from '../core/framing.js?v=depth-auto-v3';
-import { normalize, sub } from '../core/units.js?v=depth-auto-v3';
-import { cameraBasis } from '../core/cameras.js?v=depth-auto-v3';
+import { frameContent, mergeAABB, viewDepthRange, viewDepthRangeOfPositions } from '../core/framing.js?v=ui-v1';
+import { normalize, sub } from '../core/units.js?v=ui-v1';
+import { cameraBasis } from '../core/cameras.js?v=ui-v1';
 import { visible } from '../core/visibility.js?v=depth-auto-v3';
 import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=clim-v1';
 import { overlayStyle } from '../core/config-schema.js?v=vinfl-v3';

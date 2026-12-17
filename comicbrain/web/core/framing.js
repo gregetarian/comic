@@ -7,23 +7,10 @@
  * and "near-hemisphere only" fall out for free, and we get a tight per-panel
  * near/far that feeds the depth-veil shader.
  */
-import { resolveCamera, cameraBasis } from './cameras.js?v=depth-auto-v3';
-import { normalize, sub, dot } from './units.js?v=depth-auto-v3';
+import { resolveCamera, cameraBasis } from './cameras.js?v=ui-v1';
+import { normalize, sub, dot } from './units.js?v=ui-v1';
 
 const EMPTY = () => ({ min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
-
-/** AABB of an interleaved xyz Float32Array (or plain array). */
-export function aabbOfPositions(positions) {
-    const b = EMPTY();
-    for (let i = 0; i < positions.length; i += 3) {
-        for (let k = 0; k < 3; k++) {
-            const v = positions[i + k];
-            if (v < b.min[k]) b.min[k] = v;
-            if (v > b.max[k]) b.max[k] = v;
-        }
-    }
-    return b;
-}
 
 export function mergeAABB(boxes) {
     const b = EMPTY();
