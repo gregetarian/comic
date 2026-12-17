@@ -34,6 +34,12 @@ Export the brain image with **Save brain**, its separate legends with **Save bar
 turntable with **GIF**. **Copy CLI** downloads a reusable `figure.json` and copies matching
 terminal and Python commands.
 
+The viewer opens with a whiter, more solid glass cortex and fine lines: **cortex α** 1.17,
+**line w** 1, **edge thr** 0.02 and **outline w** 1.7. Commands and Python calls without a
+recipe keep their own look (cortex alpha 0.09, line width 3.5, edge threshold 0.018, and an
+outline as wide as the lines). A `figure.json` saved with **Copy CLI** stores the viewer's
+settings, so it renders as the viewer showed it.
+
 ## Supported data and atlases
 
 Volumetric inputs must be three-dimensional. Reduce a 4D time series to a statistic,

@@ -118,7 +118,12 @@ export const OVERVIEW = {
 // so subcortical and cerebellar signal is visible in the default figure instead of being hidden
 // inside the cortex. Authored in the editor; this is the boot default. The `style`
 // carries only the global cosmetic look (the per-overlay data styling is left to
-// whatever NIfTIs get loaded, so the bundled demo still renders correctly).
+// whatever NIfTIs get loaded, so the bundled demo still renders correctly). The viewer opens
+// with a whiter glass cortex (cortex α 1.17: opaque where the surface turns away from the
+// viewer, 17% opaque where it faces the viewer; see makeGlassMaterial), thin fold lines (1 device
+// px) drawn only at the clearer folds (edge threshold 0.02) and a heavier outer contour (1.7 px). The
+// command line keeps its own fallback look (render.py, _render_config); Copy CLI saves the
+// whole style in figure.json, so a figure copied from the viewer renders the same either way.
 export const FREE_DEFAULT = {
     layout: {
         mode: 'free',
@@ -131,7 +136,8 @@ export const FREE_DEFAULT = {
             { id: 'fc7', framing: { fit: 'auto', margin: 1.04 }, camera: { plane: 'dorsal' }, content: { roles: ['cortex', 'voxel'], hemisphere: 'both' }, title: 'Dorsal', view: 'dorsal', anatomyOpacity: null, place: { x: 0.1651, y: 0.4142, w: 0.3945, h: 0.6036, z: 5 } },
         ],
     },
-    style: { cortexSurface: 'pial', margin: 0.95, glass: { maxOpacity: 0.09 }, outline: { width: 3.5 } },
+    style: { cortexSurface: 'pial', margin: 0.95, glass: { maxOpacity: 1.17 },
+        outline: { width: 1, threshold: 0.02, silhouette: { width: 1.7 } } },
 };
 
 export const PRESETS = { freeDefault: FREE_DEFAULT, fourPanel: FOUR_PANEL, fiveView: FIVE_VIEW, sixView: SIX_VIEW, ninePanel: NINE_PANEL, overview: OVERVIEW, cortexSubcortex: CORTEX_SUBCORTEX };

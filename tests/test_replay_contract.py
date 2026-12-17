@@ -239,6 +239,24 @@ def test_named_paired_views_match_browser_and_do_not_force_surface_projection():
         assert _wants_surface({"voxel": {"representation": "surface"}}, layout)
 
 
+# The viewer opens with a whiter cortex and thinner lines than the CLI's fallback look
+# (presets.js, FREE_DEFAULT; render.py, _render_config). These are the only style settings in
+# which a fresh browser and a plain CLI render may differ: path -> (viewer value, CLI value).
+VIEWER_ONLY_STYLE = {
+    ("glass", "maxOpacity"): (1.17, 0.09),
+    ("outline", "width"): (1, 3.5),
+    ("outline", "threshold"): (0.02, 0.018),
+    ("outline", "silhouette", "width"): (1.7, None),
+}
+
+
+def _pop_path(style, path):
+    *parents, leaf = path
+    for key in parents:
+        style = style[key]
+    return style.pop(leaf)
+
+
 def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     node = shutil.which("node")
     if not node:
@@ -275,6 +293,9 @@ def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     effective_margins = {p.get("framing", {}).get("margin", browser_style["margin"])
                          for p in browser_config["layout"]["panels"]}
     assert effective_margins == {cli_style["margin"]}
+    for path, (viewer, cli) in VIEWER_ONLY_STYLE.items():
+        assert _pop_path(browser_style, path) == viewer, path
+        assert _pop_path(cli_style, path) == cli, path
     assert {k: v for k, v in cli_style.items() if k != "margin"} == {
         k: v for k, v in browser_style.items() if k != "margin"}
     custom = {"cortexSurface": "inflated", "outline": {"width": 1.25},

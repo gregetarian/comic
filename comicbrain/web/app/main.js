@@ -11,7 +11,7 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=vinfl-v3';
+import { resolveConfig } from '../core/presets.js?v=gui-defaults-v1';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
 import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=vinfl-v3';
 import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=vinfl-v3';
@@ -22,7 +22,7 @@ import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, 
 import { createEngine } from '../scene/renderer.js?v=crease-v1';
 import { createColorbar } from '../controls/colorbar.js?v=vinfl-v3';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=ui-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=gui-defaults-v1';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=ui-v1';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=ui-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
