@@ -108,6 +108,36 @@ comicbrain parcels names schaefer400_7   # 7Networks_LH_Vis_1 ...
 comicbrain parcels list                  # every atlas, and whether it is installed
 ```
 
+### Cortex and subcortex on one scale
+
+A parcel table can also give values for the 14 FreeSurfer aseg subcortical structures, named
+`L-Thalamus` or `Left-Thalamus` and so on. Comicbrain paints the cortical parcels and colours each
+subcortical structure flat with the colour of its value on the same scale. Such a table must list
+every parcel and every structure; `--allow-missing-regions` leaves the missing ones unpainted.
+Rows for the cerebellar cortex (`Left-Cerebellum-Cortex` or `L-Cerebellum`), the brainstem
+(`Brain-Stem` or `Brainstem`) and the ventral diencephalon (`Left-VentralDC` or `L-VentralDC`) are
+optional, and the ventral diencephalon is drawn only when a table gives it a value.
+
+These maps use the diverging RdBu_r colour map by default (blue below zero, white at zero, red
+above), with limits at ±m, where m is the largest absolute value across all regions. Data without
+negative values use the upper half of the colour map, from 0 to m, so a value has the same colour
+either way; `--clim VMIN,VMAX` sets the limits explicitly.
+
+[examples/parcels_1014](https://github.com/gregetarian/comic/blob/main/examples/parcels_1014)
+holds simulated values for the Schaefer 1,000-parcel 7-network atlas plus the 14 structures:
+
+```bash
+comicbrain render --parcel-values examples/parcels_1014/simulated_values.csv \
+    --parcel-atlas schaefer1000_7 --spec examples/parcels_1014/cortex_subcortex.json \
+    -o simulated.png
+```
+
+Its recipe uses the `cortex_subcort_*` views (the **Cortex + subcortex** layout in the viewer),
+which show the subcortex and cerebellum of the opposite side (see [Views](#views)). From Python,
+`comicbrain.parcels.model_vector_to_table(values, names)` turns a vector and its region names into
+the table; see
+[render_example.py](https://github.com/gregetarian/comic/blob/main/examples/parcels_1014/render_example.py).
+
 FreeSurfer's own atlases (`aparc`, Destrieux `a2009s`, `aparc_sub`, `yeo7`, `yeo17`) and
 HCP-MMP1 (`hcpmmp1`) cannot be shipped, so `comicbrain parcels bake a2009s` builds one from an
 fsaverage subject on your machine. It looks in `$COMICBRAIN_FSAVERAGE`, then
