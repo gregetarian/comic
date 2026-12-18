@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org): the third number rises for fixes,
 the second for new features, and the first for changes that break existing commands or recipes.
 
+## 1.2.1 (2026-12-18)
+
+### Changed
+
+- A shorter README. The details on cortex and subcortex parcel tables moved to the usage guide.
+- The 1,014-region parcel example (`examples/parcels_1014`) uses simulated values.
+
 ## 1.2.0 (2026-12-18)
 
 ### Added

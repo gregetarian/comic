@@ -1,6 +1,6 @@
 [project]
 name = "comicbrain"
-version = "1.2.0"
+version = "1.2.1"
 description = "Compose and Overlay Multiple Images on Clear Brains: browser-based, scriptable 3D neuroimaging figures"
 readme = "README.md"
 license = "MIT"
