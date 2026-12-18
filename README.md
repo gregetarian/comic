@@ -1,7 +1,7 @@
 <h1 align="center">Comicbrain</h1>
 
 <p align="center">
-  <b>Compose and Overlay Multiple Images on Clear Brains</b><br>
+  <b>Compose and Overlay Multiple Images on a Clear Brain</b><br>
   Publication-ready 3D brain figures from NIfTI volumes, surface maps and parcel tables,<br>
   in the browser, from the command line or from Python.
 </p>
