@@ -118,9 +118,9 @@ comicbrain render language.nii.gz --voxels smooth \
 ### (A) The same renderer from Python
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-fig = gb.render(
+fig = cb.render(
     "language.nii.gz",
     grid="2x2",
     views=["left_lateral", "right_lateral",
@@ -133,7 +133,7 @@ fig.save("python.png")
 ### (B) A batch of figures from one browser session
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
 look = dict(
     grid="1x3", threshold=4, positiveOnly=True,
@@ -141,9 +141,9 @@ look = dict(
     clusterMin=100, voxels="smooth", crop="content")
 cmaps = {"faces": "Purples", "default_network": "Reds"}
 
-with gb.RenderSession() as session:
+with cb.RenderSession() as session:
     for name, cmap in cmaps.items():
-        fig = gb.render(f"{name}.nii.gz", cmap=cmap,
+        fig = cb.render(f"{name}.nii.gz", cmap=cmap,
                         session=session, **look)
         fig.save(f"batch_{name}.png")
 ```
@@ -151,9 +151,9 @@ with gb.RenderSession() as session:
 ### (C) Overlays added one at a time, as in a notebook
 
 ```python
-import comicbrain as gb
+import comicbrain as cb
 
-with gb.Scene(grid="1x3", crop="content",
+with cb.Scene(grid="1x3", crop="content",
               views=["left_lateral", "dorsal",
                      "right_lateral"]) as scene:
     scene.add("faces.nii.gz", cmap="Purples")
@@ -167,13 +167,13 @@ with gb.Scene(grid="1x3", crop="content",
 
 ```python
 import nibabel as nib
-import comicbrain as gb
+import comicbrain as cb
 
 lang = nib.load("language.nii.gz")
 faces = nib.load("faces.nii.gz")
 diff = lang.get_fdata() - faces.get_fdata()
 
-fig = gb.render(
+fig = cb.render(
     (diff, lang.affine), cmap="RdBu_r", clim=[-12, 12],
     threshold=4, clusterMin=100, voxels="smooth",
     grid="1x3", crop="content",

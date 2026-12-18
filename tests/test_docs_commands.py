@@ -50,8 +50,8 @@ def test_every_documented_option_exists():
     assert not bad, "documented options that the CLI does not accept:\n" + "\n".join(sorted(set(bad)))
 
 
-# Python calls in fenced code blocks: cb.render(...), comicbrain.render_spec(...), gb.render(...)
-CALL = re.compile(r"\b(?:cb|gb|comicbrain)\.(render|render_spec|render_batch|render_orbit|render_to_png)\(")
+# Python calls in fenced code blocks: cb.render(...), comicbrain.render_spec(...)
+CALL = re.compile(r"\b(?:cb|comicbrain)\.(render|render_spec|render_batch|render_orbit|render_to_png)\(")
 
 
 def _call_keywords(code, start):

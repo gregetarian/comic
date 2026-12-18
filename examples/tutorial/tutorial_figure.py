@@ -122,9 +122,9 @@ comicbrain render language.nii.gz --voxels smooth \\
   --sweep threshold=2.3,4,6 --crop content -o sweep.png""", ["sweep"]),
 
     ("python", "The same renderer from Python", "python", """\
-import comicbrain as gb
+import comicbrain as cb
 
-fig = gb.render(
+fig = cb.render(
     "language.nii.gz",
     grid="2x2",
     views=["left_lateral", "right_lateral",
@@ -134,7 +134,7 @@ fig = gb.render(
 fig.save("python.png")""", ["python"]),
 
     ("python", "A batch of figures from one browser session", "python", """\
-import comicbrain as gb
+import comicbrain as cb
 
 look = dict(
     grid="1x3", threshold=4, positiveOnly=True,
@@ -142,16 +142,16 @@ look = dict(
     clusterMin=100, voxels="smooth", crop="content")
 cmaps = {"faces": "Purples", "default_network": "Reds"}
 
-with gb.RenderSession() as session:
+with cb.RenderSession() as session:
     for name, cmap in cmaps.items():
-        fig = gb.render(f"{name}.nii.gz", cmap=cmap,
+        fig = cb.render(f"{name}.nii.gz", cmap=cmap,
                         session=session, **look)
         fig.save(f"batch_{name}.png")""", ["batch_faces", "batch_default_network"]),
 
     ("python", "Overlays added one at a time, as in a notebook", "python", """\
-import comicbrain as gb
+import comicbrain as cb
 
-with gb.Scene(grid="1x3", crop="content",
+with cb.Scene(grid="1x3", crop="content",
               views=["left_lateral", "dorsal",
                      "right_lateral"]) as scene:
     scene.add("faces.nii.gz", cmap="Purples")
@@ -162,13 +162,13 @@ with gb.Scene(grid="1x3", crop="content",
 
     ("python", "An array computed in Python", "python", """\
 import nibabel as nib
-import comicbrain as gb
+import comicbrain as cb
 
 lang = nib.load("language.nii.gz")
 faces = nib.load("faces.nii.gz")
 diff = lang.get_fdata() - faces.get_fdata()
 
-fig = gb.render(
+fig = cb.render(
     (diff, lang.affine), cmap="RdBu_r", clim=[-12, 12],
     threshold=4, clusterMin=100, voxels="smooth",
     grid="1x3", crop="content",
@@ -215,7 +215,7 @@ def highlight(code, language):
         return re.sub(r"^(comicbrain render)", r'<span class="c">\1</span>', text, flags=re.M)
     text = re.sub(r'("[^"\n]*")', r'<span class="s">\1</span>', text)
     text = re.sub(r"\b(import|as|with|for|in|True|False|None)\b", r'<span class="k">\1</span>', text)
-    return re.sub(r"\b(gb\.\w+|fig\.\w+|scene\.\w+)", r'<span class="c">\1</span>', text)
+    return re.sub(r"\b(cb\.\w+|fig\.\w+|scene\.\w+)", r'<span class="c">\1</span>', text)
 
 
 def run_panels(work, panels):
