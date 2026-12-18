@@ -67,10 +67,10 @@ def test_negative_cortical_values_survive_surface_projection(tmp_path):
 
 
 def test_surface_render_is_nonblank_and_differs_from_voxel():
-    import comicbrain as gb
+    import comicbrain as cb
     kw = dict(views=["left_lateral"], grid="1x1", width=400, height=320, scale=1, colorbar=False)
-    surf = gb.render(str(DEF / "faces.nii.gz"), voxels="surface", **kw)
-    vox = gb.render(str(DEF / "faces.nii.gz"), voxels="smooth", **kw)
+    surf = cb.render(str(DEF / "faces.nii.gz"), voxels="surface", **kw)
+    vox = cb.render(str(DEF / "faces.nii.gz"), voxels="smooth", **kw)
     assert surf.png[:8] == b"\x89PNG\r\n\x1a\n"
     assert len(surf.png) > 5000           # a full cortex sheet, not a blank frame
     assert surf.png != vox.png            # surface projection differs from volumetric voxels

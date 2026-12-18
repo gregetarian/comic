@@ -91,7 +91,7 @@ test('mixed parcel, volume and native inputs keep browser overlay/style order th
     assert.equal(spec.inputs[1].name, 'language.nii.gz');
     assert.equal(spec.inputs[1].label, 'Language (Neurosynth)');
     assert.deepEqual(spec.inputs[2].files, { lh: 'lh.stat.gii', rh: 'rh.stat.gii' });
-    assert.match(text, /gb\.render_spec\("figure\.json", \[\{"type":"parcel"/);
+    assert.match(text, /cb\.render_spec\("figure\.json", \[\{"type":"parcel"/);
 });
 
 test('surface-only, lone-hemisphere and parcel-only figures never route to positional NIfTI', () => {

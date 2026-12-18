@@ -12,8 +12,8 @@ def test_import_comic_is_bake_free():
 
 
 def test_render_api_surface_imports():
-    code = ("import comicbrain as gb; "
-            "assert all(hasattr(gb, n) for n in "
+    code = ("import comicbrain as cb; "
+            "assert all(hasattr(cb, n) for n in "
             "('render','render_spec','Scene','Figure','RenderSession','render_orbit',"
             "'render_batch','bake_template','open_viewer','build_layout')); print('ok')")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)

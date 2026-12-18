@@ -5,7 +5,7 @@ import {
     syncInPlace, annotateViews, compactJSON,
 } from './assistant.js';
 import { resolveConfig } from './presets.js?v=sheet-v1';
-import { buildSpec } from '../controls/cli-export.js?v=fslr-v2';
+import { buildSpec } from '../controls/cli-export.js';
 
 const fourPanel = () => resolveConfig('fourPanel');
 const freeCanvas = () => resolveConfig('freeDefault');

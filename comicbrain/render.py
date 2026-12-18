@@ -176,7 +176,7 @@ def _deep_merge(base, over):
 
 # --- main render ----------------------------------------------------------
 def to_volume_layout(layout):
-    """Strip a layout to no-template / volume-only (M7): every panel shows only the voxel role
+    """Strip a layout to no-template / volume-only: every panel shows only the voxel role
     with no hemisphere split, so it validates + renders against a 'none' template (no shell)."""
     out = {**layout, "panels": []}
     for p in layout.get("panels", []):
@@ -246,7 +246,7 @@ def prepare_render_dir(nifti=None, threshold=2.3, include_subcortical=True, name
     try:
         shutil.copytree(WEB_DIR, out_dir, dirs_exist_ok=True)
         data = out_dir / "data"
-        # M4 hook (custom/non-MNI template, exercised in M9): overlay a template bundle's data/
+        # Custom/non-MNI template: overlay a template bundle's data/
         # (cortex/subcortical GLBs + aseg + scene.json) on top of the bundled fsaverage assets.
         if template_dir is not None:
             shutil.copytree(Path(template_dir) / "data", data, dirs_exist_ok=True)
@@ -296,7 +296,7 @@ def prepare_render_dir(nifti=None, threshold=2.3, include_subcortical=True, name
         if not include_subcortical:
             scene.pop("subcortical", None)
         if not classify:
-            # No-template / volume-only (M7): drop the anatomical shell; the volume stands alone.
+            # No-template / volume-only: drop the anatomical shell; the volume stands alone.
             scene.pop("cortex", None)
             scene.pop("subcortical", None)
             scene["templateMode"] = "none"
@@ -349,11 +349,11 @@ def _render_config(layout, style, *, cmap, width, height, scale, background, col
 class RenderSession:
     """Holds ONE Playwright browser open across many renders (amortizes the ~0.7s launch) and
     can return PNG *bytes* (for inline notebook display) as well as write files. render_to_png,
-    the notebook API (M5), and render_batch all go through this one path, so every scripted
+    the notebook API, and render_batch all go through this one path, so every scripted
     interface uses the same renderer and configuration semantics.
 
     Args: gpu=True swaps swiftshader for the ANGLE GL backend (faster locally, no GPU on CI);
-    template_dir overlays a custom/non-MNI template bundle (M9); keep_dirs leaves the staged
+    template_dir overlays a custom/non-MNI template bundle; keep_dirs leaves the staged
     temp dirs for debugging.
     """
 
@@ -523,7 +523,7 @@ class RenderSession:
 
 def render_to_png(nifti, out_png, *, template_dir=None, **kwargs):
     """One-shot wrapper over RenderSession. template_dir overlays a custom/non-MNI template
-    bundle (M9); omit it for the bundled fsaverage."""
+    bundle; omit it for the bundled fsaverage."""
     with RenderSession(template_dir=template_dir) as s:
         s.render(nifti, out_png, **kwargs)
     return out_png
@@ -556,7 +556,7 @@ def _label_font(px):
 
 
 def render_sweep(nifti, out, *, layout, param, values, cols=None, template_dir=None, **render_kwargs):
-    """Small-multiples sweep (M10): render one panel per value of `param` ('cluster' or 'threshold')
+    """Small-multiples sweep: render one panel per value of `param` ('cluster' or 'threshold')
     and montage them into a grid PNG, reusing ONE browser. clusterMin is a live filter; threshold
     re-meshes per tile. Returns the montage path."""
     import io
@@ -657,7 +657,7 @@ def export_colorbar_svgs(out, *, input_maps, style, thresholds, template_dir=Non
 
 def region_report(nifti, threshold=2.3, template_dir=None):
     """Per-region supra-threshold voxel counts for a map, from the aseg classification the pipeline
-    already computes (M10). Returns {category: voxel_count}. Uses the bundled fsaverage aseg, or a
+    already computes. Returns {category: voxel_count}. Uses the bundled fsaverage aseg, or a
     custom template's aseg when template_dir is given."""
     from . import pipeline as P
     data = (Path(template_dir) / "data") if template_dir else (WEB_DIR / "data")
@@ -667,7 +667,7 @@ def region_report(nifti, threshold=2.3, template_dir=None):
 
 
 def render_orbit(nifti, out, *, layout, frames=24, degrees=360.0, fps=12, gif=False, template_dir=None, **render_kwargs):
-    """Turntable animation (M10): spin the brain through `degrees` total over `frames` frames. Loads
+    """Turntable animation: spin the brain through `degrees` total over `frames` frames. Loads
     the page ONCE and rotates the camera in place per frame (RenderSession.orbit) — so an N-frame
     orbit is one page load, not N (fast + dodges the multi-page software-GL slowdown). Writes
     <stem>_000.png, _001.png, ... and, with gif=True (needs imageio), assembles them into <out>.

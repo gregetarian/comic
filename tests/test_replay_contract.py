@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain import figure as figure_module
 from comicbrain.inputs import input_descriptors, input_names, processing_thresholds, validate_input_types
 from comicbrain.render import VIEWS, _render_config, _wants_surface, build_layout, to_volume_layout
@@ -47,7 +47,7 @@ def test_processing_threshold_precedence_preserves_zero_and_display_state():
     doc["style"]["overlays"] = [{"threshold": 4}, {"threshold": 5}, {"threshold": 0}, {}]
     unchanged = copy.deepcopy(doc)
     session = StubSession()
-    gb.render_spec(doc, ["a.nii.gz", "b.nii.gz", "c.nii.gz", "d.nii.gz"], session=session)
+    cb.render_spec(doc, ["a.nii.gz", "b.nii.gz", "c.nii.gz", "d.nii.gz"], session=session)
     kwargs = session.calls[0][2]
     assert kwargs["threshold"] == [0, 1.5, 0, 2.3]
     assert kwargs["style"] == unchanged["style"]  # display thresholds stay independent
@@ -92,7 +92,7 @@ def test_mixed_descriptor_replay_preserves_slot_order_and_name_priority():
     ]
     before = copy.deepcopy(descriptors)
     session = StubSession()
-    gb.render_spec(doc, descriptors, session=session)
+    cb.render_spec(doc, descriptors, session=session)
     nifti, _, kwargs = session.calls[0]
     assert nifti is None
     assert [item["type"] for item in kwargs["input_maps"]] == ["surface", "volume", "parcel"]
@@ -101,7 +101,7 @@ def test_mixed_descriptor_replay_preserves_slot_order_and_name_priority():
     assert kwargs["names"] == ["Renamed surface", "Saved volume", "Renamed parcels"]
     assert descriptors == before
     explicit = ["A", "B", "C"]
-    gb.render_spec(doc, descriptors, session=session, names=explicit)
+    cb.render_spec(doc, descriptors, session=session, names=explicit)
     assert session.calls[-1][2]["names"] == explicit
 
 
@@ -132,7 +132,7 @@ def test_ordered_inputs_cannot_be_silently_combined_with_legacy_input_lists():
 def test_slot_type_mismatch_fails_before_a_session_renders():
     session = StubSession()
     with pytest.raises(ValueError, match="expects surface, received volume"):
-        gb.render_spec(recipe(("surface",)), "actually-volume.nii.gz", session=session)
+        cb.render_spec(recipe(("surface",)), "actually-volume.nii.gz", session=session)
     assert session.calls == []
     # Earlier parcel recipes described the expanded data as a native surface.
     validate_input_types(recipe(("surface",)), [{"type": "parcel"}])
@@ -150,7 +150,7 @@ def test_saved_background_scale_hidden_legend_and_volume_only_template_survive_r
                      "colorbarFont": "Georgia", "colorbarFontSize": 17}
     doc["inputs"][0]["processingThreshold"] = 0
     session = StubSession()
-    result = gb.render_spec(doc, "map.nii.gz", session=session)
+    result = cb.render_spec(doc, "map.nii.gz", session=session)
     kwargs = session.calls[0][2]
     assert (kwargs["width"], kwargs["height"], kwargs["scale"]) == (640, 480, 3)
     assert kwargs["background"] == "#dceeff" and kwargs["background_alpha"] == 0
@@ -159,7 +159,7 @@ def test_saved_background_scale_hidden_legend_and_volume_only_template_survive_r
     assert result.config["inputs"] == doc["inputs"]
     assert result.config["render"] == doc["render"]
 
-    changed = gb.render_spec(doc, "map.nii.gz", session=session, width=900, height=700,
+    changed = cb.render_spec(doc, "map.nii.gz", session=session, width=900, height=700,
                              scale=1, colorbar=True, background_alpha=0.6)
     overridden = session.calls[-1][2]
     assert (overridden["width"], overridden["height"], overridden["scale"]) == (900, 700, 1)
@@ -184,7 +184,7 @@ def test_custom_template_directory_reaches_the_owned_session(monkeypatch, explic
         return session
 
     monkeypatch.setattr(figure_module, "RenderSession", make_session)
-    gb.render_spec(doc, "map.nii.gz", template=explicit)
+    cb.render_spec(doc, "map.nii.gz", template=explicit)
     assert sessions[0].options["template_dir"] == (explicit or "/saved/template")
     assert sessions[0].closed
 
@@ -193,9 +193,9 @@ def test_custom_template_without_directory_requires_a_prepared_session():
     doc = recipe()
     doc["template"] = {"kind": "custom", "space": "custom"}
     with pytest.raises(ValueError, match="custom template recipe needs"):
-        gb.render_spec(doc, "map.nii.gz")
+        cb.render_spec(doc, "map.nii.gz")
     session = StubSession()
-    gb.render_spec(doc, "map.nii.gz", session=session)
+    cb.render_spec(doc, "map.nii.gz", session=session)
     assert len(session.calls) == 1
 
 

@@ -43,7 +43,7 @@ def test_save_bars_draws_labels_in_a_loaded_face():
             page.evaluate(RECORD_FILLS)
             with page.expect_download(timeout=60000) as download:
                 page.evaluate("document.getElementById('c-save-bars').click()")
-            assert download.value.suggested_filename == "glassbrain_colorbars.png"
+            assert download.value.suggested_filename == "comicbrain_colorbars.png"
             fills = page.evaluate("window.__fills")
             browser.close()
     finally:

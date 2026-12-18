@@ -1,7 +1,7 @@
-"""Basic glass brain — serve the interactive viewer locally.
+"""Open the Comicbrain viewer on this computer.
 
-Drop a NIfTI into the browser to render it (processed in-browser via Pyodide, no backend).
-`Comicbrain` itself is the bake-only template loader; display config lives in the viewer.
+Drag maps into the browser tab once it opens: the browser reads and processes them itself,
+and nothing is uploaded. To make a figure from a script instead, see docs/api.md.
 """
 
 from comicbrain import open_viewer

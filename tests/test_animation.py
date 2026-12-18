@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain.render import render_orbit, build_layout
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,4 +29,4 @@ def test_cli_orbit(tmp_path):
 
 
 def test_render_orbit_and_batch_exported():
-    assert hasattr(gb, "render_orbit") and hasattr(gb, "render_batch")
+    assert hasattr(cb, "render_orbit") and hasattr(cb, "render_batch")

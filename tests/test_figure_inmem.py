@@ -1,6 +1,6 @@
 """In-memory inputs to the notebook API (`comicbrain.figure.render`).
 
-Browser-free: exercises only the `_to_paths` materialization that lets `gb.render`
+Browser-free: exercises only the `_to_paths` materialization that lets `cb.render`
 accept a nibabel image or an (array, affine) pair as well as a path. The actual
 headless render is covered by tests/test_figure_api.py.
 """

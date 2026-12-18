@@ -17,7 +17,7 @@ The recipe records panel layout, representation, cameras, colour settings and le
 
 ## Worked example with four maps
 
-Figure 2 of the accompanying manuscript composes the four Neurosynth maps introduced separately in the Nilearn comparison. Its prepared inputs retain finite positive values at or above 2.3. The original maps are also included in the reproduction package.
+Figure 2 of the Comicbrain paper composes the four Neurosynth maps bundled with Comicbrain, which Figure 1 also shows separately beside Nilearn. Its prepared inputs retain finite positive values at or above 2.3; [Reproduce the paper figures](#reproduce-the-paper-figures) below makes them.
 
 1. Load the prepared maps in the order **Faces, Addiction, Default network, Language**. Select smooth volumetric display, positive-only values, threshold `2.3` and component-size cutoff `0`.
 2. Set each overlay's colourmap and limits: Faces, `Purples` and `0–21`; Addiction, `Reds` and `0–9.5`; Default network, `Greens` and `0–12`; Language, `YlGnBu` and `0–16`. Set gamma `0.5` and enable outer blob outlines. These maps keep separate scales within the combined scene.
@@ -30,28 +30,25 @@ To adapt this example, replace an input at the corresponding position, check its
 
 ## Install the optional renderer
 
-No installation is needed for browser use. To automate output, install from the source checkout:
+No installation is needed for browser use. To render from the command line or Python, install the package with the renderer:
 
 ```bash
-git clone https://github.com/gregetarian/comic
-cd comic
-python -m pip install -e ".[render]"
+python -m pip install "comicbrain[render]"
 python -m playwright install chromium
 mkdir -p figures
 ```
 
 The CLI and Python API run Comicbrain's web renderer in an invisible Chromium process. Install Playwright and its separate Chromium binary in the same environment that runs Comicbrain.
 
-Run the examples below from the checkout root. Bundled maps are under `comicbrain/web/data/defaults/`; replace their paths to use your own data. The paper reproduction commands in the final section run from the accompanying publication folder.
+The examples below use the bundled Neurosynth maps, through `--example NAME` on the command line and `cb.example_map(NAME)` in Python; replace them with your own files. Reproducing the paper figures needs a clone of the repository (see that section).
 
 ## Replay a volume composition
 
-Export a two-overlay recipe with **Language** in the first overlay row and **Faces** in the second. Put `figure.json` in the checkout root, then run:
+Export a two-overlay recipe with **Language** in the first overlay row and **Faces** in the second. Put `figure.json` in the current folder, then run:
 
 ```bash
 comicbrain render \
-  comicbrain/web/data/defaults/language.nii.gz \
-  comicbrain/web/data/defaults/faces.nii.gz \
+  --example language --example faces \
   --spec figure.json --crop content -o figures/composition.png
 ```
 
@@ -74,8 +71,7 @@ import comicbrain as cb
 
 cb.render_spec(
     "figure.json",
-    ["comicbrain/web/data/defaults/language.nii.gz",
-     "comicbrain/web/data/defaults/faces.nii.gz"],
+    [cb.example_map("language"), cb.example_map("faces")],
     crop="content",
 ).save("figures/composition.png")
 ```
@@ -111,7 +107,8 @@ For a positive-association comparison, first prepare the same input for both too
 ```python
 import nibabel as nib
 import numpy as np
-img = nib.load("comicbrain/web/data/defaults/language.nii.gz")
+import comicbrain as cb
+img = nib.load(cb.example_map("language"))
 a = img.get_fdata()
 a = np.where(np.isfinite(a) & (a >= 2.3), a, 0).astype(np.float32)
 nib.save(nib.Nifti1Image(a, img.affine, img.header), "language_positive.nii.gz")
@@ -143,7 +140,7 @@ plotting.plot_glass_brain(
 )
 ```
 
-Nilearn produces maximum-intensity projections: each pixel shows the largest value along its line of sight through the whole brain. Comicbrain renders three-dimensional geometry and, by default, colours each visible point of a blob by the largest value along the line of sight within that blob (`voxel.colorBy: "peak"`), so blob cores take the same colours as in the projection. A blob in front hides the blobs behind it, where a projection would merge them. With `--color-by surface`, each point instead takes the value sampled at the blob's boundary, which lies near the threshold, so the colours are paler. Matching inputs, cutoffs and colour normalization makes the encoding comparable, while visible anatomy and occlusion still differ. `plot_abs=False` preserves the sign of the projected values. See the [Nilearn API reference](https://nilearn.github.io/stable/modules/generated/nilearn.plotting.plot_glass_brain.html).
+Nilearn produces maximum-intensity projections: each pixel shows the largest value along its line of sight through the whole brain. Comicbrain renders three-dimensional geometry and, by default, colours each visible point of a blob by the largest value along the line of sight within that blob (`voxel.colorBy: "peak"`), so blob cores take the same colours as in the projection. A blob in front hides the blobs behind it, where a projection would merge them. With `--color-by surface`, each point instead takes the value sampled at the blob's boundary, which lies near the threshold, so the colours are paler. Matching inputs, cutoffs and colour normalisation makes the encoding comparable, while visible anatomy and occlusion still differ. `plot_abs=False` preserves the sign of the projected values. See the [Nilearn API reference](https://nilearn.github.io/stable/modules/generated/nilearn.plotting.plot_glass_brain.html).
 
 For the positive values in the four bundled Neurosynth maps, a useful fixed comparison specification is:
 
@@ -160,8 +157,7 @@ These are display choices, not inferential thresholds or estimates of each map's
 
 ```bash
 comicbrain render \
-  comicbrain/web/data/defaults/language.nii.gz \
-  comicbrain/web/data/defaults/faces.nii.gz \
+  --example language --example faces \
   --grid 1x3 --views left_lateral,dorsal,right_lateral \
   --cmap YlGnBu,Purples --threshold 2.3 --positive-only --gamma 1 -k 0 \
   --overlay-json '{"clim":[0,16]}' \
@@ -169,7 +165,7 @@ comicbrain render \
   --crop content -o figures/two_maps.png
 ```
 
-For signed values, use a diverging colourmap and explicit symmetric limits, for example `--cmap coolwarm --gamma 1 --clim -1,1`. Copies installed before December 2026 need the equals sign (`--clim=-1,1`) to keep the negative lower bound attached to its option, and that form still works.
+For signed values, use a diverging colourmap and explicit symmetric limits, for example `--cmap coolwarm --gamma 1 --clim -1,1`. The form with an equals sign (`--clim=-1,1`) also works.
 
 ## Plot a Schaefer parcel table
 
@@ -311,14 +307,14 @@ Keep a small reproduction folder with:
 - The Comicbrain commit, Python environment and browser version used for rendering.
 - The final image and its legends, with captions recording display thresholds and colour limits.
 
-From the checkout, record the exact code revision and environment with:
+Record the Comicbrain version and the Python environment with:
 
 ```bash
-git rev-parse HEAD > figures/comic-commit.txt
+comicbrain --version > figures/comicbrain-version.txt
 python -m pip freeze > figures/python-environment.txt
 ```
 
-The publication package records the checked Comicbrain revision in `provenance.json`. Pin that revision to reproduce the paper; the hosted viewer can change independently of an installed checkout. The bundled Neurosynth files' attribution is recorded in `comicbrain/web/data/defaults/manifest.json`, and atlas/template terms are in [NOTICE.md](../NOTICE.md).
+From a clone of the repository, `git rev-parse HEAD` gives the exact commit. Pin that version or commit to reproduce a figure; the hosted viewer can change independently of an installed copy. The bundled Neurosynth files' attribution is recorded in `comicbrain/web/data/defaults/manifest.json`, and atlas/template terms are in [NOTICE.md](../NOTICE.md).
 
 ## Interpret the figure appropriately
 
@@ -336,8 +332,7 @@ A two-level version of the display needs only these controls. Load the map twice
 
 ```bash
 comicbrain render \
-  comicbrain/web/data/defaults/language.nii.gz \
-  comicbrain/web/data/defaults/language.nii.gz \
+  --example language --example language \
   --grid 1x3 --views left_lateral,anterior,dorsal --voxels smooth \
   --cmap YlGnBu --colormap-mode sequential --clim 0,16 --gamma 0.5 \
   --threshold 8,2.3 --positive-only -k 0 --cortex-alpha 1 \

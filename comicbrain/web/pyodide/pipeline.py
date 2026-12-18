@@ -18,9 +18,11 @@ Entry points:
 `src` is a NIfTI path (CLI) OR raw bytes (browser upload).
 """
 
+import contextlib
 import gzip
 import json
 import os
+import tempfile
 import warnings
 
 import numpy as np
@@ -45,10 +47,10 @@ STRUCTURE_CATEGORIES = ['lh_cortex', 'rh_cortex', 'subcort_l', 'subcort_r',
 
 # Segmentation volume + its category tables, loaded once via init_aseg(). The category maps
 # above are the bundled fsaverage defaults; init_aseg overrides them from the sidecar when a
-# custom template's segmentation ships its own (M9), so classification is DATA, not hardcoded.
+# custom template's segmentation ships its own, so classification is DATA, not hardcoded.
 _ASEG = {'data': None, 'affine': None, 'categories': None, 'structureCategories': None}
 # Cortical surface (pial verts + faces + curvature + inward offset to the white surface),
-# loaded once via init_cortex() for surface-projection mode (M8). None until loaded.
+# loaded once via init_cortex() for surface-projection mode. None until loaded.
 _CORTEX = {'lh': None, 'rh': None}
 # Every loaded cortical mesh by id. 'fsaverage' is the template's own surface (_CORTEX, the only
 # one volumes are projected onto); 'fslr32k' is the bundled HCP fs_LR 32k mesh, loaded so that
@@ -71,7 +73,7 @@ def init_aseg(gz_bytes, meta_json):
     raw = gzip.decompress(bytes(gz_bytes))
     _ASEG['data'] = np.frombuffer(raw, dtype=np.uint8).reshape(tuple(meta['dims']))
     _ASEG['affine'] = np.asarray(meta['affine'], dtype=float)
-    # Category tables are DATA (a custom seg can drive its own classification, M9); fall back to
+    # Category tables are DATA (a custom seg can drive its own classification); fall back to
     # the bundled fsaverage tables when the sidecar omits them, so fsaverage stays byte-identical.
     _ASEG['categories'] = ({int(k): v for k, v in meta['categories'].items()}
                            if meta.get('categories') else ASEG_CATEGORIES)
@@ -80,7 +82,7 @@ def init_aseg(gz_bytes, meta_json):
 
 def init_cortex(gz_bytes, meta_json, mesh='fsaverage'):
     """Load a cortical-surface sidecar (pial verts/faces/curv + inward offset to white) for
-    surface-projection mode (M8). meta_json is cortex_surface.json (per-hemi byte layout).
+    surface-projection mode. meta_json is cortex_surface.json (per-hemi byte layout).
 
     `mesh` names which mesh this is. The default is the template's own surface; 'fslr32k' loads
     the bundled fs_LR mesh (data/fslr32k/cortex.*), which carries vertices and faces only, so its
@@ -235,6 +237,21 @@ def _warn_if_not_mni(affine, shape):
         print("WARNING:", msg)
 
 
+@contextlib.contextmanager
+def _bytes_as_file(b, suffix):
+    """Write uploaded bytes to a private temporary file that nibabel can open, and remove it
+    afterwards. Each call gets its own file, so processes that load maps at the same time
+    never read each other's data. Read everything needed inside the `with` block."""
+    fd, path = tempfile.mkstemp(prefix='comicbrain_upload_', suffix=suffix)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(b)
+        yield path
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+
 def _load_nifti_raw(src, filename=None):
     """Load a 3D NIfTI without interpreting its voxel values.
 
@@ -244,22 +261,22 @@ def _load_nifti_raw(src, filename=None):
     """
     if isinstance(src, (str, os.PathLike)):
         img = nib.load(str(src))
+        data = np.asarray(img.dataobj, dtype=np.float32)
     else:
         b = bytes(src)
         is_gz = len(b) >= 2 and b[0] == 0x1F and b[1] == 0x8B
         name = filename or ''
         suffix = '.nii.gz' if (is_gz or name.endswith(('.nii.gz', '.gz'))) else '.nii'
-        path = '/tmp/gb_upload' + suffix
-        with open(path, 'wb') as f:
-            f.write(b)
-        img = nib.load(path)
-    data = np.asarray(img.dataobj, dtype=np.float32)
+        with _bytes_as_file(b, suffix) as path:
+            img = nib.load(path)
+            data = np.asarray(img.dataobj, dtype=np.float32)
+    raw_shape = data.shape
     trailing_singletons = tuple(i for i in range(3, data.ndim) if data.shape[i] == 1)
     if trailing_singletons:
         data = np.squeeze(data, axis=trailing_singletons)
     if data.ndim != 3:
         raise ValueError(
-            f"Expected a 3D statistical map or labelled atlas, got shape {np.asarray(img.dataobj).shape}. "
+            f"Expected a 3D statistical map or labelled atlas, got shape {raw_shape}. "
             "Upload a 3D map in MNI152 space (not a 4D timeseries).")
     _warn_if_not_mni(img.affine, data.shape)
     return data, img.affine
@@ -320,15 +337,18 @@ def load_cifti_dscalar(src, filename=None, map_index=0):
     import nibabel as nib
     if hasattr(src, 'to_py'):
         src = src.to_py()
-    if not isinstance(src, (str, os.PathLike)):
-        b = bytes(src)
-        src = '/tmp/gb_surf_upload.dscalar.nii'
-        with open(src, 'wb') as f:
-            f.write(b)
-    img = nib.load(str(src))
-    if not isinstance(img, nib.Cifti2Image):
-        raise ValueError(f"{filename or src} is not a CIFTI-2 file")
-    data = np.asarray(img.dataobj, dtype=np.float32)
+    def read(path):
+        img = nib.load(path)
+        if not isinstance(img, nib.Cifti2Image):
+            raise ValueError(f"{filename or src} is not a CIFTI-2 file")
+        return img, np.asarray(img.dataobj, dtype=np.float32)
+    if isinstance(src, (str, os.PathLike)):
+        img, data = read(str(src))
+    else:
+        if filename is None:
+            filename = 'the uploaded file'
+        with _bytes_as_file(bytes(src), '.dscalar.nii') as path:
+            img, data = read(path)
     bm = next((img.header.get_axis(i) for i in range(data.ndim)
                if isinstance(img.header.get_axis(i), nib.cifti2.BrainModelAxis)), None)
     if bm is None or data.ndim != 2:
@@ -373,23 +393,22 @@ def load_surface_map(src, filename=None, keep_nan=False):
         vals[~np.isfinite(vals)] = np.nan if keep_nan else 0.0
         return vals
     name = (filename or (str(src) if isinstance(src, (str, os.PathLike)) else '')).lower()
-    if not isinstance(src, (str, os.PathLike)):
-        b = bytes(src)
+    def read(path):
+        if path.endswith('.gii'):
+            vals = nib.load(path).agg_data()
+            # A multi-map GIFTI (several data arrays of one length) aggregates to a tuple: take the first.
+            return np.asarray(vals[0] if isinstance(vals, tuple) else vals, dtype=np.float32)
+        if path.endswith(('.mgh', '.mgz')):
+            return np.asarray(nib.load(path).dataobj, dtype=np.float32)
+        import nibabel.freesurfer as fs          # FreeSurfer morphometry/curv binary (thickness, curv, ...)
+        return np.asarray(fs.read_morph_data(path), dtype=np.float32)
+    if isinstance(src, (str, os.PathLike)):
+        vals = read(str(src))
+    else:
         suffix = ('.gii' if name.endswith('.gii') else '.mgz' if name.endswith('.mgz')
                   else '.mgh' if name.endswith('.mgh') else '.surfdat')
-        src = '/tmp/gb_surf_upload' + suffix
-        with open(src, 'wb') as f:
-            f.write(b)
-    src = str(src)
-    if src.endswith('.gii'):
-        vals = nib.load(src).agg_data()
-        # A multi-map GIFTI (several data arrays of one length) aggregates to a tuple: take the first.
-        vals = np.asarray(vals[0] if isinstance(vals, tuple) else vals, dtype=np.float32)
-    elif src.endswith(('.mgh', '.mgz')):
-        vals = np.asarray(nib.load(src).dataobj, dtype=np.float32)
-    else:                                        # FreeSurfer morphometry/curv binary (thickness, curv, ...)
-        import nibabel.freesurfer as fs
-        vals = np.asarray(fs.read_morph_data(src), dtype=np.float32)
+        with _bytes_as_file(bytes(src), suffix) as path:
+            vals = read(path)
     vals = np.array(np.ravel(np.squeeze(vals)), dtype=np.float32)
     vals[~np.isfinite(vals)] = np.nan if keep_nan else 0.0
     return vals
@@ -558,7 +577,7 @@ def classify_overlay_voxels(data, overlay_affine, aseg_data, aseg_affine,
                             categories=None, structure_categories=None):
     """Classify each non-zero overlay voxel by its aseg brain region. `categories`
     (label-id -> category) and `structure_categories` (ordered category list) default to the
-    bundled fsaverage tables but may be supplied (custom template, M9)."""
+    bundled fsaverage tables but may be supplied (custom template)."""
     categories = categories if categories is not None else ASEG_CATEGORIES
     structure_categories = structure_categories if structure_categories is not None else STRUCTURE_CATEGORIES
     nz_ijk = np.argwhere(data != 0)
@@ -872,7 +891,7 @@ def process_nifti(src, name, threshold=2.3, classify=True, surface=False):
     geometry arrays are staged in _BUFFERS for retrieval via get_all_buffers().
 
     classify=True (default) buckets voxels by aseg region. classify=False (or no aseg loaded)
-    is the no-template / volume-only mode (M7): every supra-threshold voxel goes into one
+    is the no-template / volume-only mode: every supra-threshold voxel goes into one
     'volume' bucket, meshed in the map's own space with no anatomical classification."""
     _BUFFERS.clear()
     raw, affine = _load_nifti_raw(src, name)
@@ -928,14 +947,14 @@ def process_nifti(src, name, threshold=2.3, classify=True, surface=False):
         'maxClusterSize': int(cluster_data.max()) if cluster_data.size else 0,
         'diverging': diverging,
         'negativeOnly': negative_only,
-        'regionCounts': {cat: int(m.sum()) for cat, m in cats.items()},   # M10: supra-threshold voxels per region
+        'regionCounts': {cat: int(m.sum()) for cat, m in cats.items()},   # supra-threshold voxels per region
         'structures': structures,
         'adaptiveSmooth': smooth_budget is not None,
     }
     cut_volume = _stage_cut_volume(data, cluster_data, affine)
     if cut_volume is not None:
         meta['cutVolume'] = cut_volume
-    # Surface-projection meshes (M8): the cortex sheet per hemi, sampled from this volume.
+    # Surface-projection meshes: the cortex sheet per hemi, sampled from this volume.
     if surface and (_CORTEX['lh'] is not None or _CORTEX['rh'] is not None):
         meta['surface'] = build_surface_projection(data, affine)
     return json.dumps(meta)

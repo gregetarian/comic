@@ -3,7 +3,7 @@ per-overlay scalar-or-list style builder shared with the CLI."""
 import inspect
 from pathlib import Path
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain.figure import build_style
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,7 +12,7 @@ PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def test_public_render_defaults_do_not_filter_data():
-    params = inspect.signature(gb.render).parameters
+    params = inspect.signature(cb.render).parameters
     assert params["threshold"].default == 0
     assert params["clusterMin"].default == 0
 
@@ -30,9 +30,9 @@ def test_build_style_scalar_broadcast_vs_list():
 
 
 def test_render_returns_inline_figure(tmp_path):
-    fig = gb.render(SPHERE, views=["left_lateral", "dorsal"], grid="1x2",
+    fig = cb.render(SPHERE, views=["left_lateral", "dorsal"], grid="1x2",
                     width=400, height=300, scale=1, colorbar=False)
-    assert isinstance(fig, gb.Figure)
+    assert isinstance(fig, cb.Figure)
     assert fig.png[:8] == PNG and fig._repr_png_() == fig.png
     assert fig.config["layout"]["panels"]
     out = fig.save(tmp_path / "f.png")
@@ -48,7 +48,7 @@ def test_render_spec_dict():
                        {"id": "b", "camera": {"plane": "dorsal"}, "cell": {"row": 0, "col": 1},
                         "content": {"roles": ["cortex", "voxel"], "hemisphere": "both"}}]},
         "style": {"colormap": "Reds"}, "render": {"width": 400, "height": 300}}
-    fig = gb.render_spec(spec, SPHERE, scale=1, colorbar=False)
+    fig = cb.render_spec(spec, SPHERE, scale=1, colorbar=False)
     assert fig.png[:8] == PNG
 
 
@@ -57,13 +57,13 @@ def test_clim_is_consumed():
     # gradient map (faces) + a clim well above the data range so every t drops measurably.
     faces = str(ROOT / "comicbrain" / "web" / "data" / "defaults" / "faces.nii.gz")
     kw = dict(views=["dorsal"], grid="1x1", width=300, height=300, scale=1, colorbar=False)
-    base = gb.render(faces, **kw).png
-    pinned = gb.render(faces, clim=20, **kw).png
+    base = cb.render(faces, **kw).png
+    pinned = cb.render(faces, clim=20, **kw).png
     assert base != pinned, "clim was ignored by the shader"
 
 
 def test_scene_reuses_one_session():
-    with gb.Scene(grid="1x2", views=["left_lateral", "dorsal"], width=400, height=300, scale=1, colorbar=False) as s:
+    with cb.Scene(grid="1x2", views=["left_lateral", "dorsal"], width=400, height=300, scale=1, colorbar=False) as s:
         s.add(SPHERE, cmap="Reds")
         a = s.render().png
         b = s.render().png

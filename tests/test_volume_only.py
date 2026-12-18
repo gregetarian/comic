@@ -39,8 +39,8 @@ def test_classify_true_never_produces_a_volume_bucket():
 
 
 def test_render_template_none_inline():
-    import comicbrain as gb
-    fig = gb.render(SPHERE, views=["dorsal"], grid="1x1", template="none",
+    import comicbrain as cb
+    fig = cb.render(SPHERE, views=["dorsal"], grid="1x1", template="none",
                     width=300, height=300, scale=1, colorbar=False)
     assert fig.png[:8] == b"\x89PNG\r\n\x1a\n"
     assert fig.config["template"]["kind"] == "none"

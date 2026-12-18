@@ -289,7 +289,7 @@ export function createFreeCanvasEditor({ container, canvas, config, getEngine, o
         let sliceIdx = sliceCycleIndex(panel.slice);
         const sliceBtn = el('button', null, '✂'); sliceBtn.type = 'button';
         sliceBtn.classList.toggle('on', !!panel.slice);
-        attachTip(sliceBtn, () => 'Slice: ' + (SLICE_CYCLE[sliceIdx] ? SLICE_CYCLE[sliceIdx].label : 'off') + ' — click to cycle');
+        attachTip(sliceBtn, () => 'Slice: ' + (SLICE_CYCLE[sliceIdx] ? SLICE_CYCLE[sliceIdx].label : 'off') + ' (click to cycle)');
         sliceBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         sliceBtn.addEventListener('click', (e) => {
             e.stopPropagation();

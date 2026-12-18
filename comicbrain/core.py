@@ -12,7 +12,7 @@ from pathlib import Path
 WEB_DIR = Path(__file__).parent / 'web'   # the single static viewer (served by `open`)
 
 
-# --- CLI per-overlay parsing (the M5 "one parser rule"): a bare scalar broadcasts to every
+# --- CLI per-overlay parsing (the "one parser rule"): a bare scalar broadcasts to every
 # overlay; a comma list binds per overlay -> style.overlays[i]. Same semantics as the notebook
 # figure.build_style, so the standalone CLI reaches --spec/notebook per-overlay parity. ---
 def _los(s, cast):
@@ -218,17 +218,19 @@ def build_parser():
     `comicbrain render` flag against it)."""
     import argparse
     from .datasets import EXAMPLE_MAPS
-    parser = argparse.ArgumentParser(description='Comicbrain neuroimaging figure composer')
+    parser = argparse.ArgumentParser(prog='comicbrain', description='Comicbrain neuroimaging figure composer')
+    from . import __version__
+    parser.add_argument('--version', action='version', version=f'comicbrain {__version__}')
     sub = parser.add_subparsers(dest='command')
 
     op = sub.add_parser('open', aliases=['show'],
-                        help='Serve the interactive viewer locally; upload NIfTIs in the browser (Pyodide, no backend)')
-    op.add_argument('nifti', nargs='*', help='(accepted for convenience but not loaded server-side; '
-                                             'drag NIfTIs into the browser; processing is in-browser now)')
-    op.add_argument('--port', type=int, default=8421)
+                        help='Serve the interactive viewer locally; maps are loaded and processed in the browser')
+    op.add_argument('nifti', nargs='*', help='ignored: drag maps into the viewer once it opens, since the '
+                                             'browser reads and processes them itself')
+    op.add_argument('--port', type=int, default=8421, help='local port to serve the viewer on (default 8421)')
 
-    bk = sub.add_parser('bake', help='Bake template assets: the bundled fsaverage by default, OR a '
-                                     'CUSTOM template with --out + --surfaces (needs the [bake] extra)')
+    bk = sub.add_parser('bake', help='Bake template assets: the bundled fsaverage by default, or a '
+                                     'custom template with --out and --surfaces (needs the [bake] extra)')
     bk.add_argument('--out', default=None, help='custom template output dir (omit = re-bake bundled fsaverage)')
     bk.add_argument('--surfaces', default=None, help='lh=lh.pial,rh=rh.pial (FreeSurfer/.gii/.glb)')
     bk.add_argument('--inflated', default=None, help='lh=...,rh=... inflated surfaces (optional)')
@@ -249,7 +251,7 @@ def build_parser():
                         'is one overlay, with its own colormap/colorbar). With --spec, the i-th '
                         'map fills the i-th overlay slot (style.overlays[i]).')
     r.add_argument('--surface-map', action='append', default=None, metavar='lh=..,rh=..',
-                   help='a NATIVE SURFACE overlay (per-vertex .gii/.mgh/.mgz), drawn on '
+                   help='a native surface overlay (per-vertex .gii/.mgh/.mgz), drawn on '
                         'the cortex sheet with no blocky/smooth geometry. Format: '
                         "'lh=lh.gii,rh=rh.gii[,name=Label]' (either hemi optional), or "
                         "'cifti=map.dscalar.nii[,name=Label]'. The mesh follows the map: fsaverage "
@@ -296,13 +298,14 @@ def build_parser():
                    help='per-overlay style JSON (repeatable; the i-th binds overlay i), the lossless escape hatch')
     r.add_argument('--width', type=int, default=None, help='output width px (default 1600, or the --spec canvas width)')
     r.add_argument('--height', type=int, default=None, help='output height px (default 1000, or the --spec canvas height)')
-    r.add_argument('--scale', type=float, default=2, help='pixel ratio / supersampling (DPI)')
-    r.add_argument('--no-subcortical', action='store_true')
+    r.add_argument('--scale', type=float, default=2, help='pixel multiplier: the PNG is --width and --height times this (default 2)')
+    r.add_argument('--no-subcortical', action='store_true',
+                   help='leave out the subcortical and cerebellar anatomy meshes')
     r.add_argument('--no-template', action='store_true',
                    help='no-template / volume-only: mesh the volume in its own space with no '
                         'anatomical shell or classification (for non-MNI / edge-case maps)')
     r.add_argument('--template', default=None,
-                   help='render against a CUSTOM template dir (as produced by `comicbrain bake '
+                   help='render against a custom template directory (as produced by `comicbrain bake '
                         '--out DIR ...`) instead of the bundled fsaverage')
     # style overrides (unset = use viewer defaults)
     r.add_argument('--surface', choices=['inflated', 'pial', 'veryinflated'], default=None,
@@ -315,13 +318,17 @@ def build_parser():
     r.add_argument('--smooth', type=int, default=None,
                    help='extra surface smoothing of the smooth (0.5mm-grid) mesh: Taubin iterations (0 = off)')
     r.add_argument('--gamma', default=None, help='colormap gamma; scalar or per-overlay comma list')
-    r.add_argument('--veil', type=float, default=None)
-    r.add_argument('--veil-k', type=float, default=None)
-    r.add_argument('--emissive', type=float, default=None)
-    r.add_argument('--specular', type=float, default=None)
-    r.add_argument('--shininess', type=float, default=None)
-    r.add_argument('--directional', type=float, default=None)
-    r.add_argument('--ambient', type=float, default=None)
+    r.add_argument('--veil', type=float, default=None,
+                   help='depth veil strength 0..1: fades farther blobs towards white (default 0, off)')
+    r.add_argument('--veil-k', type=float, default=None,
+                   help='depth veil falloff: higher values fade blobs more steeply with depth (default 7.4)')
+    r.add_argument('--emissive', type=float, default=None,
+                   help='blob self-illumination 0..1; 1 shows the colormap colour unshaded (default 1)')
+    r.add_argument('--specular', type=float, default=None, help='blob highlight strength 0..0.6 (default 0)')
+    r.add_argument('--shininess', type=float, default=None,
+                   help='blob highlight sharpness; higher gives a smaller highlight (default 200)')
+    r.add_argument('--directional', type=float, default=None, help='directional light strength (default 0)')
+    r.add_argument('--ambient', type=float, default=None, help='ambient light strength (default 0)')
     r.add_argument('--cortex-alpha', type=float, default=None,
                    help='glass cortex opacity, 0 (clear) to 2. Above 1 the cortex is opaque where it '
                         'turns away from the viewer, and the excess over 1 sets its opacity where it '
@@ -342,12 +349,15 @@ def build_parser():
                    help='blob outline (edge line) opacity 0..1')
     r.add_argument('--edge-mode', choices=['auto', 'outer', 'full'], default=None,
                    help='outer blob contours or full visible depth edges')
-    r.add_argument('--depth-mode', choices=['manual', 'clusters', 'anatomy'], default=None)
+    r.add_argument('--depth-mode', choices=['manual', 'clusters', 'anatomy'], default=None,
+                   help="which surfaces hide a blob: 'manual' (default) none, 'clusters' a nearer blob "
+                        "where blobs overlap, 'anatomy' also nearer cortex, subcortex and a cut face")
     r.add_argument('--color-by', choices=['peak', 'surface'], default=None,
                    help='colour each point of a blob by the strongest value along the line of sight '
                         'through that blob, as a glass-brain projection does (peak, the default), or by '
                         'the value where the surface sits, near the threshold at a blob edge (surface)')
-    r.add_argument('--subcortex-voxels', choices=['blocky', 'smooth'], default=None)
+    r.add_argument('--subcortex-voxels', choices=['blocky', 'smooth'], default=None,
+                   help='how subcortical voxels are drawn when the cortex is painted as a surface (default blocky)')
     r.add_argument('--line-color', default=None, metavar='#RRGGBB',
                    help='colour of the cortical fold (sulcal/gyral) lines (default #000000)')
     r.add_argument('--anat-line-color', default=None, metavar='#RRGGBB',
@@ -386,16 +396,18 @@ def build_parser():
     r.add_argument('--mask-color', default=None, metavar='#RRGGBB',
                    help='colour of the masked medial wall (default: --surface-base, else #dcdcdc)')
     r.add_argument('--surface-base', default=None, metavar='#RRGGBB',
-                   help='in surface mode, fill cortex BELOW threshold with this colour instead of '
+                   help='in surface mode, fill cortex below threshold with this colour instead of '
                         'letting the glass shell show through. Makes the cortical sheet solid, so an '
                         'unpainted medial wall reads as grey surface rather than a window onto the far '
                         'side of the hemisphere. Defaults on (#cccccc) with --parcel-values')
     r.add_argument('--no-data-color', default=None, metavar='#RRGGBB',
                    help='colour of surface vertices with NO data: NaN in an fs_LR map, or vertices a '
                         'CIFTI file does not model (the medial wall). Default #cccccc')
-    r.add_argument('--positive-only', action=argparse.BooleanOptionalAction, default=None)
-    r.add_argument('--no-edges', action='store_true')
-    r.add_argument('--no-outline', action='store_true')
+    r.add_argument('--positive-only', action=argparse.BooleanOptionalAction, default=None,
+                   help='show only positive values (default off)')
+    r.add_argument('--no-edges', action='store_true', help='draw no edge lines around the blobs')
+    r.add_argument('--no-outline', action='store_true',
+                   help='draw no cortical fold lines; the outer contour stays')
     r.add_argument('--slice-anatomy', action='store_true',
                    help='on sliced panels (a --spec with per-panel slices), paint the anatomical T1 '
                         'cross-section (white/gray matter) on the cut face, like a coronal MRI')
@@ -406,29 +418,30 @@ def build_parser():
     r.add_argument('--cut-interpolation', choices=['linear', 'nearest'], default=None,
                    help='statistical-grid sampling on the cut face (default linear)')
     r.add_argument('--lines-over-voxels', action=argparse.BooleanOptionalAction, default=None,
-                   help='draw the black cortex outline ON TOP of the voxels instead of letting '
-                        'opaque blobs mask the sulcal lines behind them')
+                   help='draw cortex fold lines over blobs that lie inside or behind the cortex (default '
+                        'on). A blob more than 3 mm in front of the cortex still hides a line unless '
+                        '--over-voxel-opacity is above 0')
     r.add_argument('--over-voxel-opacity', type=float, default=None,
-                   help='with --lines-over-voxels: stroke strength where a line crosses a voxel '
-                        '(0..1; 1 = full black on top, <1 = a muted/greyed line that blends with the blob)')
+                   help='strength of a fold line under a blob more than 3 mm in front of the cortex, '
+                        '0 (hidden, the default) to 1 (full strength)')
     r.add_argument('--shadows', action=argparse.BooleanOptionalAction, default=None,
                    help='inter-voxel shadows (clusters cast onto each other); off by default')
     r.add_argument('--colorbar', action=argparse.BooleanOptionalAction, default=True,
                    help='also write the colorbar legend as a separate <out>_colorbars.png '
-                        '(the brain PNG is always clean + full-size; --no-colorbar skips the legend)')
+                        '(the brain PNG never contains it; --no-colorbar skips the legend)')
     r.add_argument('--colorbar-font', default=None,
                    help="colorbar tick font-family (default Computer Modern roman)")
     r.add_argument('--colorbar-fontsize', type=float, default=None, help='colorbar tick font size (px)')
     r.add_argument('--margin', type=float, default=None,
                    help='framing tightness; <1 packs brains closer (1.0 = no padding, default)')
     r.add_argument('--bg-alpha', type=float, default=None,
-                   help='canvas background opacity 0..1; <1 writes a TRANSPARENT PNG (Free Canvas). '
+                   help='canvas background opacity 0..1; below 1 writes a transparent PNG. '
                         'Defaults to the spec canvas.bgAlpha, or 1 (opaque).')
     r.add_argument('--crop', choices=['none', 'content'], default='none',
-                   help="'content' crops the PNG to the tight bounding box of the visible brains "
-                        "(matches the browser's Save PNG / Copy CLI). Default 'none' = full figure.")
+                   help="'content' crops the PNG to the visible brains, as the viewer's Save brain "
+                        "and Copy CLI do. Default 'none' keeps the full canvas")
     r.add_argument('--orbit', type=float, default=None,
-                   help='turntable animation: spin the brain this many DEGREES total across --frames '
+                   help='turntable animation: spin the brain this many degrees in total across --frames '
                         '(writes <out>_NNN.png; with --gif assembles a GIF at <out>)')
     r.add_argument('--frames', type=int, default=24, help='number of orbit frames (with --orbit)')
     r.add_argument('--fps', type=int, default=12, help='GIF frames per second (with --orbit --gif)')
@@ -445,6 +458,11 @@ def build_parser():
 
 def cli(argv=None):
     import sys
+    import signal
+    # Run as the command, `comicbrain parcels names X | head` should exit quietly. Callers that
+    # pass argv (tests, scripts) keep Python's own handling of a closed pipe.
+    if argv is None and hasattr(signal, 'SIGPIPE'):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     argv = _attach_negative_values(sys.argv[1:] if argv is None else argv)
     parser, r = build_parser()
     args = parser.parse_args(argv)
@@ -458,7 +476,7 @@ def cli(argv=None):
 
     elif args.command == 'bake':
         from . import bake
-        if args.out:                       # custom template from BYO surfaces (M9)
+        if args.out:                       # custom template from BYO surfaces
             from .surfaces import load_surface_file
             import nibabel as nib
             kv = lambda s: dict(p.split('=', 1) for p in s.split(',')) if s else {}
@@ -660,13 +678,13 @@ def cli(argv=None):
                           template_dir=args.template, width=width, height=height, scale=args.scale,
                           include_subcortical=not args.no_subcortical, classify=not args.no_template,
                           background=spec_render.get('background', '#ffffff'), background_alpha=bg_alpha, crop=args.crop)
-            if args.sweep is not None:                  # threshold/cluster sweep small-multiples (M10)
+            if args.sweep is not None:                  # threshold/cluster sweep small-multiples
                 from .render import render_sweep
                 pname, vals = args.sweep.split('=', 1)
                 cast = float if pname.strip() == 'threshold' else int
                 render_sweep(args.nifti[0], args.out, param=pname.strip(),
                              values=[cast(x) for x in vals.split(',')], **common)
-            elif args.orbit is not None:                # turntable animation (M10)
+            elif args.orbit is not None:                # turntable animation
                 from .render import render_orbit
                 render_orbit(args.nifti, args.out, frames=args.frames, degrees=args.orbit,
                              fps=args.fps, gif=args.gif, **common)
@@ -676,7 +694,7 @@ def cli(argv=None):
                               surface_maps=surface_maps, input_maps=input_maps, render_options=spec_render,
                               colorbar_svg=args.colorbar_svg, **common)
 
-            if args.regions:                            # per-region voxel-count CSV (M10)
+            if args.regions:                            # per-region voxel-count CSV
                 import csv
                 from .render import region_report
                 with open(args.regions, 'w', newline='') as f:

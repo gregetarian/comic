@@ -4,14 +4,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-import comicbrain as gb
+import comicbrain as cb
 
 ROOT = Path(__file__).resolve().parent.parent
 F = str(ROOT / "comicbrain" / "web" / "data" / "defaults" / "faces.nii.gz")
 
 
 def test_region_report_api():
-    rc = gb.region_report(F, 2.3)
+    rc = cb.region_report(F, 2.3)
     assert rc and "lh_cortex" in rc
     assert all(isinstance(v, int) for v in rc.values()) and sum(rc.values()) > 0
 

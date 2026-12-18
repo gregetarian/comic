@@ -305,9 +305,9 @@ export function validateConfig(cfg) {
         // 'none' mode has no shell and no hemisphere split: reject cortex/anatomy roles and L/R-only views.
         if (noTemplate) {
             if ((content.roles || []).some((r) => r === 'cortex' || r === 'anatomy'))
-                errors.push(`panel ${p.id}: template.kind 'none' has no cortex/anatomy shell — use roles ['voxel']`);
+                errors.push(`panel ${p.id}: template.kind 'none' has no cortex/anatomy shell, so use roles ['voxel']`);
             if (content.hemisphere === 'lh' || content.hemisphere === 'rh')
-                errors.push(`panel ${p.id}: template.kind 'none' has no hemisphere split — use hemisphere 'both'`);
+                errors.push(`panel ${p.id}: template.kind 'none' has no hemisphere split, so use hemisphere 'both'`);
         }
     });
     return { ok: errors.length === 0, errors };

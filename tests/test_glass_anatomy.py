@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain.render import RenderSession
 
 AFF = np.diag([2.0, 2.0, 2.0, 1.0])
@@ -43,7 +43,7 @@ def session():
 
 def _red_pixels(session, vol, tmp_path, anatomy_opacity=None):
     out = tmp_path / f"anatomy_{anatomy_opacity}.png"
-    gb.render((vol, AFF), out=str(out), layout=_layout(anatomy_opacity),
+    cb.render((vol, AFF), out=str(out), layout=_layout(anatomy_opacity),
               style={"voxel": {"representation": "smooth", "edges": {"enabled": False}}},
               threshold=2.3, cmap="Reds", gamma=1, clim=[0, 10], width=360, height=300, scale=1,
               colorbar=False, session=session)

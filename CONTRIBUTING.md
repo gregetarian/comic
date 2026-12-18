@@ -28,13 +28,15 @@ Run the fast checks before opening a pull request:
 
 ```bash
 ruff check .
-pytest -q
 node --test comicbrain/web/core/*.test.js
+pytest -q tests/test_cli_parsing.py tests/test_docs_commands.py tests/test_parcels.py
 ```
 
-Some Python tests launch Playwright and require the Chromium installation above. The
-continuous-integration workflow separates pure tests from slower render tests so failures
-are easier to diagnose.
+Many of the Python tests open headless Chromium and need the installation above; together
+they take about five minutes. The continuous-integration workflow
+(`.github/workflows/ci.yml`) runs every test that needs no browser on each push, and lists
+the browser tests in its `--ignore` list. Run the browser tests your change touches, and all
+of them after a change under `comicbrain/web/`.
 
 ## Architecture rules
 
@@ -47,7 +49,7 @@ Two constraints prevent the public interfaces from drifting apart.
 
 - Edit `comicbrain/pipeline.py`, not the Pyodide copy.
 - Regenerate the browser copy through the existing bake/synchronisation step.
-- Run `PYTHONPATH=. python tests/test_pyodide_sync.py` after changing the pipeline.
+- Run `pytest -q tests/test_pyodide_sync.py` after changing the pipeline.
 
 ### Keep one rendering and colour path
 
@@ -75,6 +77,8 @@ Atlases that Comicbrain fetches from a user's local installation must remain unt
 Keep changes focused, describe their user-facing effect, and report the checks actually
 run. Include before-and-after figures for visual changes. Do not re-bless golden images
 without inspecting the difference and explaining why it is intentional.
+
+Maintainers release new versions as described in [Make a release](docs/release-preparation.md).
 
 By contributing, you agree that your contribution is distributed under the repository's
 MIT licence. Third-party material remains under its original terms.

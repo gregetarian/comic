@@ -14,7 +14,7 @@ import pytest
 from PIL import Image
 from scipy import ndimage
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain.render import RenderSession
 
 AFF = np.diag([2.0, 2.0, 2.0, 1.0])
@@ -43,7 +43,7 @@ def _render(session, vol, tmp_path, name, roles, plane):
                           "content": {"roles": roles, "hemisphere": "lh"}}]}
     out = tmp_path / f"{name}.png"
     # 3.5 px lines: the default 1 px lines are anti-aliased to grey at scale 1, too light to count.
-    gb.render((vol, AFF), out=str(out), layout=layout,
+    cb.render((vol, AFF), out=str(out), layout=layout,
               style={"voxel": {"representation": "smooth", "edges": {"enabled": False}},
                      "outline": {"width": 3.5}},
               threshold=2.3, cmap="Reds", gamma=1, clim=[0, 10], width=480, height=360, scale=1,

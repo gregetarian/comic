@@ -193,5 +193,13 @@ def main():
     print("\nPASS — Free Canvas: switch, move, resize, rotate, re-view, slice, add panel, reset, Copy-CLI --spec, and headless round-trip all work. No console errors.")
 
 
+def test_free_canvas_editing():
+    """Run the checks above under pytest: main() exits with status 0 only when all pass."""
+    try:
+        main()
+    except SystemExit as exit_:
+        assert exit_.code in (0, None), f"checks failed (exit status {exit_.code})"
+
+
 if __name__ == "__main__":
     main()

@@ -92,9 +92,9 @@ def write_scene_json(out_dir, cortex_meshes=None, subcortical_meshes=None,
 
     scene = {
         'version': '2.0',
-        'space': space,                       # read by the viewer to gate the view vocabulary (M6)
+        'space': space,                       # read by the viewer to gate the view vocabulary
         'templateMode': template_mode,        # 'mni' | 'custom' | 'none'
-        'hasWhiteSurface': has_white_surface,  # gates surface-projection availability (M8)
+        'hasWhiteSurface': has_white_surface,  # gates surface-projection availability
     }
 
     if cortex_meshes:

@@ -37,7 +37,7 @@ jobs:
       - name: Lint
         run: ruff check .
       # Deselect every test that imports playwright or drives a headless render (RenderSession /
-      # render_to_png / render_batch / render_orbit / render_sweep / gb.render / gb.Scene / the
+      # render_to_png / render_batch / render_orbit / render_sweep / cb.render / cb.Scene / the
       # CLI `render` subcommand), plus test_custom_template.py (imports trimesh, a [bake]-only dep
       # not installed here). What remains is pure-Python: parity, spec, arrays, invariant guards.
       # test_subcortex_meshes.py skips itself here (no trimesh); the render job below runs it.

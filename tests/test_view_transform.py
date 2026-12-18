@@ -71,5 +71,13 @@ def main():
     raise SystemExit(0 if ok else 1)
 
 
+def test_view_transform():
+    """Run the checks above under pytest: main() exits with status 0 only when all pass."""
+    try:
+        main()
+    except SystemExit as exit_:
+        assert exit_.code in (0, None), f"checks failed (exit status {exit_.code})"
+
+
 if __name__ == "__main__":
     main()

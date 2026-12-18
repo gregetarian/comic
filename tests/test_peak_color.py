@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain.render import RenderSession
 
 AFF = np.diag([2.0, 2.0, 2.0, 1.0])
@@ -34,7 +34,7 @@ def session():
 def _centre_lum(session, vol, tmp_path, colorBy, view="left_lateral"):
     out = tmp_path / f"{colorBy}_{view}.png"
     style = {"voxel": {"representation": "smooth", "colorBy": colorBy, "edges": {"enabled": False}}}
-    gb.render((vol.astype(np.float32), AFF), out=str(out), views=[view], grid="1x1", style=style,
+    cb.render((vol.astype(np.float32), AFF), out=str(out), views=[view], grid="1x1", style=style,
               threshold=2.3, cmap="Greys", gamma=1, clim=[0, 15], template="none",
               width=300, height=300, scale=1, colorbar=False, session=session)
     lum = np.asarray(Image.open(out).convert("L"), dtype=float)

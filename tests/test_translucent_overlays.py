@@ -16,7 +16,7 @@ import pytest
 from PIL import Image
 from scipy import ndimage
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain.render import RenderSession
 
 AFF = np.diag([2.0, 2.0, 2.0, 1.0])
@@ -47,7 +47,7 @@ def _render(session, tmp_path, name, overlays, thresholds, glass=None):
                           "framing": {"fit": "content"},
                           "content": {"roles": ["cortex", "voxel"], "hemisphere": "lh"}}]}
     out = tmp_path / f"{name}.png"
-    gb.render([(vol, AFF)] * len(overlays), out=str(out), layout=layout,
+    cb.render([(vol, AFF)] * len(overlays), out=str(out), layout=layout,
               style={"voxel": {"representation": "smooth", "edges": {"enabled": False}}, "overlays": overlays,
                      **({"glass": glass} if glass else {})},
               threshold=thresholds, cmap="Reds", gamma=1, clim=[0, 12], width=480, height=360, scale=1,

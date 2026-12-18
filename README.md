@@ -212,7 +212,6 @@ names into the table; see
 - [Using Comicbrain with an AI assistant](https://github.com/gregetarian/comic/blob/main/docs/ai-assistants.md) and [`llms.txt`](https://github.com/gregetarian/comic/blob/main/llms.txt)
 - [Methods and implementation](https://github.com/gregetarian/comic/blob/main/METHODS.md)
 - [Contributing](https://github.com/gregetarian/comic/blob/main/CONTRIBUTING.md) and [`AGENTS.md`](https://github.com/gregetarian/comic/blob/main/AGENTS.md)
-- [Preparing a release and archive](https://github.com/gregetarian/comic/blob/main/docs/release-preparation.md)
 - [Changelog](https://github.com/gregetarian/comic/blob/main/CHANGELOG.md)
 
 ## Licence, citation and support

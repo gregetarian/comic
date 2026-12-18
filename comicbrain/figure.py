@@ -170,7 +170,7 @@ def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
     """Render a NIfTI to a Figure. `nifti` may be a path, an in-memory nibabel image, or an
     (array, affine) pair --- or a list of these for a multi-overlay figure. Per-overlay kwargs
     accept a scalar (same for every overlay) or a list (one value per overlay). Intensity and
-    cluster thresholds both default to zero. `template` is a custom template dir (M9) or None.
+    cluster thresholds both default to zero. `template` is a custom template dir or None.
     Pass an existing `session` (a RenderSession) to reuse one headless browser."""
     items = nifti if isinstance(nifti, list) else [nifti]
     paths, _tmpfiles = _to_paths(items)
@@ -181,7 +181,7 @@ def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
                                   colormapMode=colormapMode, gamma=gamma, clim=clim,
                                   threshold=threshold, clusterMin=clusterMin,
                                   positiveOnly=positiveOnly, voxels=voxels, units=units)
-    is_none = template == "none"   # no-template / volume-only (M7): no shell, no hemisphere split
+    is_none = template == "none"   # no-template / volume-only: no shell, no hemisphere split
     if is_none:
         layout = to_volume_layout(layout)
     sess = session or RenderSession(template_dir=(None if is_none else template))

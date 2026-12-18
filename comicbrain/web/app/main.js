@@ -11,22 +11,22 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=gui-defaults-v2';
+import { resolveConfig } from '../core/presets.js?v=tidy-v1';
 import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
-import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=vinfl-v3';
-import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=vinfl-v3';
+import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=tidy-v1';
+import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=tidy-v1';
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
-import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=vinfl-v3';
+import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=tidy-v1';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
-import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=vdc-v1';
-import { createEngine } from '../scene/renderer.js?v=crease-v1';
-import { createColorbar } from '../controls/colorbar.js?v=vinfl-v3';
+import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=tidy-v1';
+import { createEngine } from '../scene/renderer.js?v=tidy-v1';
+import { createColorbar } from '../controls/colorbar.js?v=tidy-v1';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=gui-defaults-v2';
-import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=ui-v1';
-import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=ui-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=tidy-v1';
+import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=tidy-v1';
+import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=tidy-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
-import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=fslr-v2';
+import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=tmpfile-v1';
 import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v2';
 import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex } from '../core/parcel-values.js?v=vdc-v1';
 import { askAtlas } from '../controls/atlas-prompt.js?v=dk68-v1';
@@ -322,7 +322,7 @@ function setupTemplateQA() {
     btn.textContent = qa ? `Template QA ${pass ? '✓' : '!'}` : 'Template QA —';
     btn.classList.toggle('pass', pass); btn.classList.toggle('fail', !!qa && !pass);
     const set = (id, text) => { const node = document.getElementById(id); if (node) node.textContent = text; };
-    set('qa-status', qa ? (pass ? 'PASS — registered bundle' : 'FAIL — bundle rejected') : 'not measured');
+    set('qa-status', qa ? (pass ? 'PASS: registered bundle' : 'FAIL: bundle rejected') : 'not measured');
     document.getElementById('qa-status')?.classList.toggle('fail', !!qa && !pass);
     set('qa-summary', `${bundle.id || 'Template'} · ${bundle.space || 'unknown space'} · ${bundle.coordinateSystem || 'unknown axes'}. `
         + (qa ? `Measured with ${qa.method}.` : 'This legacy bundle has no stored alignment measurement.'));
@@ -503,7 +503,7 @@ async function loadNeurosynthDemo() {
         try {
             const blob = await fetch(DATA + 'defaults/' + ov.file).then((r) => r.blob());
             const { meta, buffers } = await processNifti(new File([blob], ov.file), ov.threshold ?? 2.3,
-                (m) => setLoading(m + ' — ' + (ov.name || ov.file), note), layoutNeedsSurface());
+                (m) => setLoading(m + ' (' + (ov.name || ov.file) + ')', note), layoutNeedsSurface());
             if (ov.name) meta.name = ov.name;
             overlays.push(makeOverlay(meta, buffers, overlays.length,
                 { file: new File([blob], ov.file), threshold: ov.threshold ?? 2.3 }));
@@ -1276,7 +1276,7 @@ async function copyCliCommand() {
         await navigator.clipboard.writeText(text);
         flash(!overlays.length ? 'Load a map' : recipe ? 'Copied + figure.json' : 'Copied!');
     } catch {
-        downloadText(text, 'glassbrain-cli.txt');
+        downloadText(text, 'comicbrain_commands.txt');
         flash('Saved .txt');
     }
 }
@@ -1316,7 +1316,7 @@ async function exportGif() {
         });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([bytes], { type: 'image/gif' }));
-        a.download = 'glassbrain_spin.gif';
+        a.download = 'comicbrain_spin.gif';
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     } catch (e) {
@@ -1396,7 +1396,7 @@ function saveBrain() {
             cr.getContext('2d').drawImage(out, Math.round(box.x * savePr), Math.round(box.y * savePr), cr.width, cr.height, 0, 0, cr.width, cr.height);
             final = cr;
         }
-        downloadPng(final, 'glassbrain.png');
+        downloadPng(final, 'comicbrain.png');
     } finally {
         engine.applyStyle();
         engine.setPixelRatio(basePr);
@@ -1438,7 +1438,7 @@ async function saveBars() {
         g.fillStyle = (config.render && config.render.background) || '#ffffff';
         g.fillRect(0, 0, out.width, out.height);
         compositeBars(g, cb.el, pad, savePr);
-        downloadPng(out, 'glassbrain_colorbars.png');
+        downloadPng(out, 'comicbrain_colorbars.png');
     } finally {
         if (temp) cb.el.remove();
         if (hadNobar) document.body.classList.add('nobar');   // restore the hidden state

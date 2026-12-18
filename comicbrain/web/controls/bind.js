@@ -9,9 +9,9 @@
  *    Pyodide pipeline and rebuilds the engine in-place) instead of POSTing + reloading.
  */
 import { resolveColormap } from '../core/colormap.js?v=depth-auto-v3';
-import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=vinfl-v3';
+import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=tidy-v1';
 import { createCmapPicker } from './cmap-picker.js?v=depth-auto-v3';
-import { PRESET_LABELS } from '../core/presets.js?v=gui-defaults-v2';
+import { PRESET_LABELS } from '../core/presets.js?v=tidy-v1';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
 const $ = (id) => document.getElementById(id);
@@ -62,13 +62,13 @@ const TIPS = {
     'c-inflate': 'Inflated cortical surface vs the folded pial surface.',
     'c-outline': 'Toggle the black cortical-surface outline.',
     'c-cortex': 'Cortex glass opacity. 0 = invisible (only the outline shows).',
-    'c-outline-thresh': 'Surface-line density — higher hides shallower folds (fewer lines).',
+    'c-outline-thresh': 'Surface-line density: higher hides shallower folds (fewer lines).',
     'c-outline-width': 'Surface (cortex outline) line thickness.',
     'c-outline-overvox': 'Cortex-line strength where a statistical blob lies in front of the line; a blob behind the cortex never hides its lines. This affects alpha-mix line order only: 0 hides the buried cortex line, 1 draws it fully, and intermediate values blend it with the blob. True-depth line order ignores this slider and gives the pixel to the nearer surface.',
     'c-outline-sulci': 'Which sulci a very inflated surface draws as lines, along their deepest points. Landmarks keeps the central sulcus and the lateral (Sylvian) fissure; all draws every sulcus. Other surfaces draw their folds and ignore this.',
     'c-voxel-line-mode': 'Controls line ownership only; it does not hide blob fills. In both modes a cortex line is drawn over a blob behind it. Alpha mix uses the vox α slider where a blob lies in front of a cortex line. True depth gives each pixel to the line of the nearer surface, so a blob edge behind the cortex is hidden too.',
-    'c-directional': 'Directional (headlight) intensity — global.',
-    'c-ambient': 'Ambient light intensity — global.',
+    'c-directional': 'Directional (headlight) intensity, global.',
+    'c-ambient': 'Ambient light intensity, global.',
     'c-line-color': 'Colour of the cortical fold (sulcal/gyral) lines.',
     'c-line-anat-color': 'Colour of the subcortical structure lines. Defaults to the cortex line colour.',
     'c-sil-color': "Colour of the cortex and subcortex outer contours. Setting it splits both anatomical contours from their fold lines; statistical blobs never become the silhouette.",
@@ -76,7 +76,7 @@ const TIPS = {
     'c-parc': 'Draw atlas parcel boundaries on the cortical surface.',
     'c-parc-mask': "Hide surface vertices the atlas calls non-cortex (the medial wall), so a map carrying values there doesn't paint it. Needs an atlas loaded.",
     'c-parc-color': 'Colour of the parcel boundary lines.',
-    'c-parc-width': 'Parcel boundary thickness, in screen pixels — constant at any zoom.',
+    'c-parc-width': 'Parcel boundary thickness, in screen pixels (constant at any zoom).',
 };
 
 function bindRange(el, value, oninput, { min, max, step } = {}, tip, propagate) {
@@ -188,7 +188,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         // Drag the name to reorder overlays (later overlays composite over earlier). Only the name
         // is a drag handle, so the row's sliders/selects stay usable. rebuild() re-indexes by position.
         if (onReorder && overlays.length > 1) {
-            nm.draggable = true; nm.style.cursor = 'grab'; nm.title = (ov.name || '') + ' — drag to reorder';
+            nm.draggable = true; nm.style.cursor = 'grab'; nm.title = (ov.name || '') + ' (drag to reorder)';
             nm.addEventListener('dragstart', (e) => {
                 e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move';
                 row.classList.add('dragging');
@@ -219,7 +219,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
                 onChange: (name) => { set({ colormap: name }); engine.recolor(); },
             });
             g.append(picker.el);
-            infoIcon(picker.el, 'Colormap for this overlay — click for swatches, or step with ‹ ›. Each overlay can use a different one; sequential vs diverging is auto-picked from the data.');
+            infoIcon(picker.el, 'Colormap for this overlay: click for swatches, or step with ‹ ›. Each overlay can use a different one; sequential vs diverging is auto-picked from the data.');
 
             // Colour-scale mode (M11 parity: was CLI/notebook-only). Recolour only, no re-mesh.
             const modeSel = document.createElement('select'); modeSel.className = 'btn';
@@ -239,7 +239,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         if (ov.surfaceOnly) {
             const tag = document.createElement('span'); tag.className = 'lab'; tag.textContent = 'surface';
             g.append(tag);
-            infoIcon(tag, 'Surface (per-vertex) overlay — always drawn on the cortical surface; blocky/smooth volumetric modes do not apply.');
+            infoIcon(tag, 'Surface (per-vertex) overlay: always drawn on the cortical surface; blocky/smooth volumetric modes do not apply.');
         } else {
             const repSel = document.createElement('select'); repSel.className = 'btn';
             for (const r of (categorical ? ['blocky', 'smooth'] : ['blocky', 'smooth', 'surface'])) {
@@ -279,23 +279,23 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
             }
             infoIcon(repSel, categorical
                 ? 'Atlas representation: exact blocky label voxels or a display-smoothed parcel surface. Surface projection is disabled because interpolating categorical region IDs onto cortex would be invalid.'
-                : 'Voxel representation: blocky, smooth (marching cubes), or surface (project onto the cortex — keeps the glass-brain look).');
+                : 'Voxel representation: blocky, smooth (marching cubes), or surface (project onto the cortex, which keeps the glass-brain look).');
             infoIcon(subcortSel, 'Subcortical voxels cannot project onto the cortical surface. Show their original blocky voxel shape (default), or use a smooth volume.');
         }
 
         if (!categorical) {
             const thr = sw('thr');
-            ovRange(thr.range, os.threshold ?? ov.threshold ?? 0, (v) => { set({ threshold: v }); engine.applyStyle(); }, { min: 0, max: maxAbs, step: maxAbs / 200 }, 'Statistical threshold — hide |value| below this.', (v) => ({ threshold: v }));
+            ovRange(thr.range, os.threshold ?? ov.threshold ?? 0, (v) => { set({ threshold: v }); engine.applyStyle(); }, { min: 0, max: maxAbs, step: maxAbs / 200 }, 'Statistical threshold: hide |value| below this.', (v) => ({ threshold: v }));
             g.append(thr.wrap);
 
             const clu = sw('cluster k');
-            ovRange(clu.range, os.clusterMin ?? 0, (v) => { set({ voxel: { clusterMin: v } }); engine.applyStyle(); }, { min: 0, max: maxClu, step: 1 }, 'Cluster-extent threshold — hide clusters < N voxels.', (v) => ({ voxel: { clusterMin: v } }));
+            ovRange(clu.range, os.clusterMin ?? 0, (v) => { set({ voxel: { clusterMin: v } }); engine.applyStyle(); }, { min: 0, max: maxClu, step: 1 }, 'Cluster-extent threshold: hide clusters < N voxels.', (v) => ({ voxel: { clusterMin: v } }));
             g.append(clu.wrap);
 
             const gam = sw('gamma');
             ovRange(gam.range, os.gamma ?? 0.5, (v) => { set({ gamma: v }); engine.recolor(); },
                     { min: 0.2, max: 1.5, step: 0.05 },
-                    'Colormap gamma (power-law) — <1 lifts low values (0.5 = sqrt).', (v) => ({ gamma: v }));
+                    'Colormap gamma (power-law): <1 lifts low values (0.5 = sqrt).', (v) => ({ gamma: v }));
             g.append(gam.wrap);
 
             // Colour limits: explicit V min / V max. These are numeric-stat controls, not atlas controls.
@@ -305,11 +305,11 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
             const rng = { min: -maxAbs * 2, max: maxAbs * 2, step: Math.max(maxAbs / 100, 0.01) };
             const vmn = sw('vmin');
             ovRange(vmn.range, (liveClim() || [dLo, dHi])[0], (v) => setClim(v, (liveClim() || [dLo, dHi])[1]),
-                    rng, 'Colour-scale minimum — maps to the bottom of the colormap.');
+                    rng, 'Colour-scale minimum: maps to the bottom of the colormap.');
             g.append(vmn.wrap);
             const vmx = sw('vmax');
             ovRange(vmx.range, (liveClim() || [dLo, dHi])[1], (v) => setClim((liveClim() || [dLo, dHi])[0], v),
-                    rng, 'Colour-scale maximum — maps to the top of the colormap.');
+                    rng, 'Colour-scale maximum: maps to the top of the colormap.');
             g.append(vmx.wrap);
 
             const pos = btn('+only');
@@ -370,7 +370,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         g.append(depthCut.wrap);
 
         const veil = sw('veil', true);
-        ovRange(veil.range, os.veil.strength, (v) => { set({ voxel: { veil: { strength: v } } }); engine.applyStyle(); }, { min: 0, max: 1, step: 0.02 }, 'Depth colour veil — fades deeper voxels toward white without hiding them.', (v) => ({ voxel: { veil: { strength: v } } }));
+        ovRange(veil.range, os.veil.strength, (v) => { set({ voxel: { veil: { strength: v } } }); engine.applyStyle(); }, { min: 0, max: 1, step: 0.02 }, 'Depth colour veil: fades deeper voxels toward white without hiding them.', (v) => ({ voxel: { veil: { strength: v } } }));
         g.append(veil.wrap);
 
         const veilk = sw('veil log', true);
@@ -382,7 +382,7 @@ export function buildOverlayRows({ engine, config, colormaps, onRemove, onSurfac
         g.append(em.wrap);
 
         const sp = sw('specular', true);
-        ovRange(sp.range, os.specular, (v) => { set({ voxel: { specular: v } }); engine.applyStyle(); }, { min: 0, max: 0.6, step: 0.01 }, 'Glossiness — specular glint amount.', (v) => ({ voxel: { specular: v } }));
+        ovRange(sp.range, os.specular, (v) => { set({ voxel: { specular: v } }); engine.applyStyle(); }, { min: 0, max: 0.6, step: 0.01 }, 'Glossiness: specular glint amount.', (v) => ({ voxel: { specular: v } }));
         g.append(sp.wrap);
 
         const sh = sw('shine', true);

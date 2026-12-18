@@ -4,7 +4,7 @@
 <body>
 <pre id="log">starting…</pre>
 <script type="module">
-import { processNifti } from './pyodide/bootstrap.js';
+import { processNifti } from './pyodide/bootstrap.js?v=tmpfile-v1';
 
 const logEl = document.getElementById('log');
 const log = (m) => { logEl.textContent += '\n' + m; console.log(m); };

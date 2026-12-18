@@ -40,7 +40,7 @@ def load_hemisphere(surf_dir, hemi):
 
 
 def load_surface_file(path):
-    """Load a cortical surface mesh for a custom template (M9): FreeSurfer geometry
+    """Load a cortical surface mesh for a custom template: FreeSurfer geometry
     (lh.pial / lh.white / ...), GIFTI (.gii), or any mesh trimesh reads (.glb/.ply/.obj/.stl).
     Returns (vertices, faces). Curvature, if any, is supplied separately."""
     p = str(path)

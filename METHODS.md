@@ -12,7 +12,7 @@ multiple comparisons, register images, or convert a 4D time series into a result
 Thresholds, cluster cut-offs, smoothing and surface projection affect the display only.
 
 The standard template workflow expects 3D volumes in MNI152 space and surface data in
-fsaverage correspondence. Custom aligned template bundles and a volume-only mode are
+fsaverage or HCP fs_LR 32k correspondence. Custom aligned template bundles and a volume-only mode are
 available through the command-line and Python interfaces.
 
 ## One processing pipeline and one renderer
@@ -99,7 +99,7 @@ ventral diencephalon, meshed from the same fsaverage aseg as the other structure
 when the table gives it a value. Ordinary parcel tables
 end the colour scale at the 99th percentile of painted vertex values; for a table with
 subcortical rows we end it at m, the largest absolute value among all regions, so that no
-region is clipped. With the default diverging colormap (Managua) and linear colour spacing
+region is clipped. With the default colormap for such tables (the diverging RdBu_r, white at zero) and linear colour spacing
 (gamma 1), signed data use the full map from −m to +m with zero at its neutral midpoint, and
 data without negative values use its upper half from 0 to m; in both cases a given value takes
 the same colour. An explicit `[vmin, vmax]` replaces these limits and maps linearly across the
@@ -207,7 +207,7 @@ Native surface data bypass volume classification and meshing. Values are staged 
 on the chosen cortical surface. The panel may display pial, white, inflated or very inflated geometry
 without changing the value ordering.
 
-Bundled Schaefer labels are stored per fsaverage vertex. Atlas boundaries are rendered
+Bundled Schaefer and Desikan-Killiany (DK68) labels are stored per fsaverage vertex. Atlas boundaries are rendered
 from a signed geodesic distance field rather than as fixed mesh edges, which keeps their
 apparent width approximately constant as the panel is zoomed or the cortical surface is
 changed. The atlas label set can also mask medial-wall vertices.

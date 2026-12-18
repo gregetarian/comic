@@ -123,7 +123,7 @@ export function makeBorderGeometry(srcGeo) {
 export function applyLabels(borderGeo, srcGeo, labels, { medialWall = true } = {}) {
     const n = srcGeo.attributes.position.count;
     if (labels.length !== n)
-        throw new Error(`parcellation has ${labels.length} vertices but this surface has ${n} — `
+        throw new Error(`parcellation has ${labels.length} vertices but this surface has ${n}, so `
             + 'the atlas and the template are not the same mesh');
     // Adjacency depends only on topology, which pial/white/inflated and every atlas share, so it
     // is built at most once per hemisphere and memoised on the source geometry.

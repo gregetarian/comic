@@ -12,8 +12,8 @@ __all__ = [
     "Comicbrain", "Comic", "open_viewer",
     "render", "render_spec", "Scene", "Figure",        # notebook / Python API
     "RenderSession", "render_to_png", "build_layout",  # headless render path
-    "render_batch", "render_orbit", "render_sweep",     # batch + animation + sweep (M10)
-    "region_report", "colorbar_svg",                    # region counts + vector colorbar legend (M10)
-    "bake_template",                                    # custom / non-MNI template (M9)
+    "render_batch", "render_orbit", "render_sweep",     # batch + animation + sweep
+    "region_report", "colorbar_svg",                    # region counts + vector colorbar legend
+    "bake_template",                                    # custom / non-MNI template
     "example_map", "EXAMPLE_MAPS",                      # bundled Neurosynth maps for a first figure
 ]

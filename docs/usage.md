@@ -72,8 +72,8 @@ comicbrain render --surface-map 'cifti=stat.dscalar.nii,name=Effect' --surface v
 ```
 
 While an fs_LR map is loaded, the cortical shell of the whole figure is the fs_LR mesh. It
-offers three surfaces: the group-average midthickness (selected by `pial` or `white`, since
-fs_LR has no group pial or white surface), `inflated` and `veryinflated`. Both inflated
+offers three surfaces: the group-average midthickness (selected by `pial`, since fs_LR has no
+group pial surface), `inflated` and `veryinflated`. Both inflated
 surfaces are made by smoothing the midthickness in place, so they stay in MNI152 space.
 
 A very inflated surface (fs_LR or fsaverage) has its sulci opened out, so its cortical lines
@@ -211,14 +211,13 @@ contract.
 ## Optional local viewer
 
 ```bash
-git clone https://github.com/gregetarian/comic
-cd comic
-python -m pip install -e .
+python -m pip install comicbrain
 comicbrain open
 ```
 
 This serves the same static application on `localhost` and opens it in your ordinary
-browser. It is mainly useful for development or pinning the viewer to a checkout. It is not
+browser. It is mainly useful for working offline or pinning the viewer to an installed
+version. It is not
 more private than the hosted static site, because both process uploaded data locally.
 
 ## Scientific and technical limits

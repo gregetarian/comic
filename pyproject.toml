@@ -75,6 +75,10 @@ comicbrain = [
     "web/**/*.py", "web/**/*.nii.gz", "web/**/*.woff", "web/vendor/VERSION", "web/llms.txt",
 ]
 
+# Test-only files stay in the repository (and on the hosted site) but out of the package.
+[tool.setuptools.exclude-package-data]
+comicbrain = ["web/**/*.test.js", "web/smoketest.html"]
+
 # Lint for BUGS (pyflakes), not formatting. The codebase deliberately uses a compact
 # one-statement-per-line style (semicolons, `if x: y`, late/lazy imports, lambda aliases),
 # so ignore those stylistic rules; keep F + the meaningful E checks (undefined names,

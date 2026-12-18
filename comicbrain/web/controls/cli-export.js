@@ -84,7 +84,7 @@ export function buildSpec(config, overlays = []) {
 /** Clipboard text: one command for the complete figure, matching Python example, and recipe.
  * --input-json is repeated for mixed/native inputs so route grouping cannot reorder styles. */
 export function buildRenderText({ config, overlays = [] }) {
-    if (!overlays.length) return '# Load a volume, surface map or parcel table first — there is no overlay to reproduce.';
+    if (!overlays.length) return '# Load a volume, surface map or parcel table first. There is no overlay to reproduce.';
 
     const spec = buildSpec(config, overlays);
     const inputs = buildInputDescriptors(overlays);
@@ -100,9 +100,9 @@ export function buildRenderText({ config, overlays = [] }) {
         '# Inputs bind to style slots in the displayed order; native surfaces and parcel tables keep their own routes.',
         '# Original processing thresholds are saved separately from the current display thresholds.',
     ];
-    const cmd = `comicbrain render ${args} --spec figure.json -o glassbrain.png --crop content`;
-    const py = `# gb.render_spec("figure.json", ${JSON.stringify(pythonInputs)}, crop="content").save("glassbrain.png")`;
+    const cmd = `comicbrain render ${args} --spec figure.json -o figure.png --crop content`;
+    const py = `# cb.render_spec("figure.json", ${JSON.stringify(pythonInputs)}, crop="content").save("figure.png")`;
     return notes.join('\n') + '\n\n# Terminal (ready to run):\n' + cmd
-        + '\n\n# Python equivalent:\n# import comicbrain as gb\n' + py
+        + '\n\n# Python equivalent:\n# import comicbrain as cb\n' + py
         + '\n\n# ---- figure.json (also downloaded separately) ----\n' + JSON.stringify(spec, null, 2) + '\n';
 }

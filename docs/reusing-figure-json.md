@@ -14,10 +14,10 @@ The terminal and Python rendering interfaces use the same Three.js renderer as t
 viewer. They therefore launch Chromium through Playwright in headless mode, capture its
 canvas and close it. Both Playwright and its separate Chromium binary are required.
 
-From a Comicbrain checkout:
+Install the package with the renderer:
 
 ```bash
-python -m pip install -e ".[render]"
+python -m pip install "comicbrain[render]"
 python -m playwright install chromium
 ```
 

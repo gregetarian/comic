@@ -159,7 +159,7 @@ export function loadParcellation(name, base = 'data/', sceneModel = null) {
             rh = expandInlineLabels(meta, 'rh', sceneModel);
         } else {
             const response = await fetch(`${base}parcels/${name}.bin.gz?${PARCEL_VER}`);
-            if (!response.ok) throw new Error(`parcellation '${name}' is not baked — run: comicbrain parcels bake ${name}`);
+            if (!response.ok) throw new Error(`parcellation '${name}' is not baked. Run: comicbrain parcels bake ${name}`);
             const gz = await response.arrayBuffer();
             const buf = await new Response(new Blob([gz]).stream()
                 .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

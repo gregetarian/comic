@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-import comicbrain as gb
+import comicbrain as cb
 from comicbrain import spec
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,13 +91,13 @@ def test_python_render_spec_binds_declared_slots_in_order_without_rewriting_path
             return b"\x89PNG\r\n\x1a\n", None
 
     session = StubSession()
-    figure = gb.render_spec(exported, ["replacement-a.nii.gz", "replacement-b.nii.gz"],
+    figure = cb.render_spec(exported, ["replacement-a.nii.gz", "replacement-b.nii.gz"],
                             session=session, colorbar=False)
     assert session.nifti == ["replacement-a.nii.gz", "replacement-b.nii.gz"]
     assert figure.png.startswith(b"\x89PNG")
 
     with pytest.raises(ValueError, match="expects 2 input"):
-        gb.render_spec(exported, ["only-one.nii.gz"], session=session)
+        cb.render_spec(exported, ["only-one.nii.gz"], session=session)
 
 
 def test_paired_category_lists_and_anatomy_hemisphere_validate():
