@@ -3,6 +3,36 @@
 Versions follow [semantic versioning](https://semver.org): the third number rises for fixes,
 the second for new features, and the first for changes that break existing commands or recipes.
 
+## 1.2.0 (2026-12-18)
+
+### Added
+
+- `comicbrain --version`.
+- A cortex shape menu in the viewer (folded, inflated or very inflated). The sulci menu shows
+  only for the very inflated shape.
+- Clear messages for a colour map name that does not exist (with close matches), for more
+  views than the grid holds, for an unknown atlas, and for `comicbrain bake` without both
+  `--out` and `--surfaces`.
+- Help text for every command-line flag.
+
+### Changed
+
+- `cb.render` picks the same colour maps as the command line when none is given: YlGnBu for
+  one map, and YlGnBu, Reds, Greens and so on for several. `cmap="auto"` still chooses one
+  from the data.
+- `comicbrain open` serves the viewer on 127.0.0.1 only.
+- The viewer's downloads are named `comicbrain*.png` and its Python snippets use
+  `import comicbrain as cb`. The Outline button is now called Folds.
+- `comicbrain parcels list` shows only the atlases that are present.
+
+### Fixed
+
+- With maps loaded, ticking advanced settings no longer squeezes the row of global controls
+  out of reach.
+- Renders run in parallel no longer share one temporary file for uploaded maps.
+- Spin GIFs play at the frame rate asked for.
+- The package no longer ships the viewer's test files.
+
 ## 1.1.0 (2026-12-18)
 
 The first release on PyPI, and the first under the name Comicbrain. The `comic` command and

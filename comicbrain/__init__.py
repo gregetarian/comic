@@ -7,7 +7,7 @@ from .render import (RenderSession, render_to_png, render_batch, render_orbit,
 from .bake import bake_template
 from .datasets import example_map, EXAMPLE_MAPS
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 __all__ = [
     "Comicbrain", "Comic", "open_viewer",
     "render", "render_spec", "Scene", "Figure",        # notebook / Python API

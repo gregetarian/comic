@@ -388,9 +388,9 @@
       </div>
       <div class="grp">
         <span class="lab">Surface</span>
-        <button class="btn" id="c-inflate">Inflate</button>
+        <span class="sw"><span>shape</span><select class="btn" id="c-shell"><option value="pial">folded</option><option value="inflated">inflated</option><option value="veryinflated">very inflated</option></select></span>
         <button class="btn" id="c-surface-all" title="Project all loaded maps onto the cortical surface (and back), keeping the cel-shaded glass look. First use loads the cortical surface, then re-meshes.">Surface</button>
-        <button class="btn active" id="c-outline">Outline</button>
+        <button class="btn active" id="c-outline">Folds</button>
         <button class="btn adv" id="c-slice-anat" title="Cut MRI: when a panel is sliced (the ✂ button in Free Canvas), paint the anatomical T1 cross-section (white and grey matter, like a coronal MRI) on the exposed cut face. Loads a small anatomy volume on first use.">Cut MRI</button>
         <button class="btn adv" id="c-cut-overlay" title="Put each thresholded statistical map on the exposed MRI face. These map controls do not change the anatomical MRI.">Cut map</button>
         <span class="cut-map-options adv" id="c-cut-map-options">
@@ -404,7 +404,7 @@
         <div class="sw"><span>line w</span><input type="range" id="c-outline-width"></div>
         <div class="sw adv"><span>vox α</span><input type="range" id="c-outline-overvox"></div>
         <div class="sw adv"><span>line order</span><select class="btn" id="c-voxel-line-mode"><option value="alpha">alpha mix</option><option value="depth">true depth</option></select></div>
-        <div class="sw"><span>sulci</span><select class="btn" id="c-outline-sulci"><option value="landmarks">landmarks</option><option value="all">all</option></select></div>
+        <div class="sw" id="c-sulci-wrap"><span>sulci</span><select class="btn" id="c-outline-sulci"><option value="landmarks">landmarks</option><option value="all">all</option></select></div>
       </div>
       <div class="grp">
         <span class="lab">Lines</span>
@@ -416,7 +416,7 @@
       </div>
       <div class="grp">
         <span class="lab">Parcels</span>
-        <button class="btn" id="c-parc" title="Draw atlas parcel boundaries on the cortical surface. Works on pial, white and inflated alike.">Borders</button>
+        <button class="btn" id="c-parc" title="Draw atlas parcel boundaries on the cortical surface, on any cortex shape.">Borders</button>
         <button class="btn" id="c-parc-mask" title="Hide surface vertices the atlas marks as non-cortex (the medial wall)">Mask wall</button>
         <select class="btn" id="c-parc-atlas" title="Which parcellation supplies the boundaries"></select>
         <div class="sw"><span>border</span><input type="color" class="swatch" id="c-parc-color"></div>
@@ -473,7 +473,7 @@
         <section>
           <h3>Global look</h3>
           <ul>
-            <li><b>Inflate</b> pial↔inflated cortex · <b>Surface</b> project all maps onto the cortex · <b>Outline</b> the cortex lines.</li>
+            <li><b>shape</b> folded, inflated or very inflated cortex · <b>Surface</b> project all maps onto the cortex · <b>Folds</b> the cortical fold lines.</li>
             <li><b>cortex α</b> glass opacity · <b>brain</b> cortex/subcortex colour · <b>edge thr</b> / <b>line w</b> cortex-line density and thickness · <b>line order</b> chooses alpha mixing or true physical depth; a cortex line is always drawn over a blob behind it, and <b>vox α</b> (alpha mixing only) sets its strength where a volume lies in front. A map painted on the cortex never hides its fold lines.</li>
             <li><b>Cut MRI</b>: on a sliced panel, reveal the native 1 mm anatomical T1 cross-section. <b>Cut map</b> adds thresholded NIfTI values; <b>map depth</b> searches around the plane for activation and <b>map pixels</b> controls only that statistical overlay.</li>
           </ul>
@@ -483,7 +483,7 @@
           </ul>
           <h3>Layouts</h3>
           <ul>
-            <li><b>layout</b> dropdown: a built-in arrangement (free canvas, lateral/medial, 5- or 6-view montage, 8-panel) or <b>save/load your own</b> to this browser.</li>
+            <li><b>layout</b> dropdown: a built-in arrangement (free canvas, lateral/medial, 5- or 6-view montage, 8-panel, overview, cortex + subcortex) or <b>save/load your own</b> to this browser.</li>
           </ul>
         </section>
         <section>
@@ -541,7 +541,7 @@
   }
   </script>
   <script type="module">
-    import('./app/main.js?v=tmpfile-v1').catch((err) => {
+    import('./app/main.js?v=shape-v1').catch((err) => {
       console.error(err);
       const el = document.getElementById('loading');
       if (el) el.textContent = 'Error: ' + err.message;

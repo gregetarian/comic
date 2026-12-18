@@ -1,4 +1,4 @@
-"""M10: turntable / orbit animation export (render_orbit + `render --orbit`)."""
+"""Turntable / orbit animation export (render_orbit + `render --orbit`)."""
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +27,18 @@ def test_cli_orbit(tmp_path):
     assert r.returncode == 0, r.stderr[-2000:]
     assert (tmp_path / "o_000.png").exists() and (tmp_path / "o_001.png").exists()
 
+
+def test_gif_frames_last_one_over_fps(tmp_path):
+    from PIL import Image
+    gif = tmp_path / "spin.gif"
+    render_orbit(F, gif, layout=build_layout("1x1", ["dorsal"]), frames=2, degrees=180,
+                 width=160, height=160, scale=1, gif=True, fps=4)
+    im = Image.open(gif)
+    durations = []
+    for i in range(im.n_frames):
+        im.seek(i)
+        durations.append(im.info.get("duration"))
+    assert durations == [250] * im.n_frames, durations   # 1000 ms / 4 fps
 
 def test_render_orbit_and_batch_exported():
     assert hasattr(cb, "render_orbit") and hasattr(cb, "render_batch")

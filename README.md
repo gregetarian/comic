@@ -9,8 +9,8 @@
 <p align="center">
   <a href="https://gregetarian.github.io/comic/"><b>Open the app</b></a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="docs/usage.md">Usage guide</a> ·
-  <a href="llms.txt">Guide for AI assistants</a>
+  <a href="https://github.com/gregetarian/comic/blob/main/docs/usage.md">Usage guide</a> ·
+  <a href="https://github.com/gregetarian/comic/blob/main/llms.txt">Guide for AI assistants</a>
 </p>
 
 <p align="center">
@@ -205,7 +205,7 @@ names into the table; see
 
 ## Documentation
 
-- [Using Comicbrain](https://github.com/gregetarian/comic/blob/main/docs/usage.md): command line, inputs, batches, troubleshooting
+- [Using Comicbrain](https://github.com/gregetarian/comic/blob/main/docs/usage.md): command line, inputs, batches and the local viewer
 - [Python API reference](https://github.com/gregetarian/comic/blob/main/docs/api.md)
 - [Publication figures and colour scales](https://github.com/gregetarian/comic/blob/main/docs/publication-figures.md)
 - [Reusing `figure.json`](https://github.com/gregetarian/comic/blob/main/docs/reusing-figure-json.md)

@@ -8,9 +8,9 @@
  *  - No server: upload / remove / layout-change call back into app.js (which runs the
  *    Pyodide pipeline and rebuilds the engine in-place) instead of POSTing + reloading.
  */
-import { resolveColormap } from '../core/colormap.js?v=depth-auto-v3';
+import { resolveColormap } from '../core/colormap.js?v=clim-v1';
 import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=tidy-v1';
-import { createCmapPicker } from './cmap-picker.js?v=depth-auto-v3';
+import { createCmapPicker } from './cmap-picker.js?v=shape-v1';
 import { PRESET_LABELS } from '../core/presets.js?v=tidy-v1';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
@@ -59,13 +59,13 @@ function infoIcon(afterEl, tip) {
 }
 
 const TIPS = {
-    'c-inflate': 'Inflated cortical surface vs the folded pial surface.',
-    'c-outline': 'Toggle the black cortical-surface outline.',
+    'c-shell': 'Cortex shape: the folded pial surface, an inflated surface that shows inside the sulci, or a very inflated one that opens them fully.',
+    'c-outline': 'Show or hide the cortical fold lines. The outer contour of the brain stays.',
     'c-cortex': 'Cortex glass opacity. 0 = invisible (only the outline shows).',
     'c-outline-thresh': 'Surface-line density: higher hides shallower folds (fewer lines).',
-    'c-outline-width': 'Surface (cortex outline) line thickness.',
+    'c-outline-width': 'Thickness of the cortical fold lines, in output pixels.',
     'c-outline-overvox': 'Cortex-line strength where a statistical blob lies in front of the line; a blob behind the cortex never hides its lines. This affects alpha-mix line order only: 0 hides the buried cortex line, 1 draws it fully, and intermediate values blend it with the blob. True-depth line order ignores this slider and gives the pixel to the nearer surface.',
-    'c-outline-sulci': 'Which sulci a very inflated surface draws as lines, along their deepest points. Landmarks keeps the central sulcus and the lateral (Sylvian) fissure; all draws every sulcus. Other surfaces draw their folds and ignore this.',
+    'c-outline-sulci': 'Which sulci the very inflated surface draws as lines, along their deepest points. Landmarks keeps the central sulcus and the lateral (Sylvian) fissure; all draws every sulcus. Shown only for the very inflated shape.',
     'c-voxel-line-mode': 'Controls line ownership only; it does not hide blob fills. In both modes a cortex line is drawn over a blob behind it. Alpha mix uses the vox α slider where a blob lies in front of a cortex line. True depth gives each pixel to the line of the nearer surface, so a blob edge behind the cortex is hidden too.',
     'c-directional': 'Directional (headlight) intensity, global.',
     'c-ambient': 'Ambient light intensity, global.',
@@ -452,7 +452,14 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
     const lay = $('c-layout');
     if (lay) setupLayoutPicker(lay, config, preset, onPreset);
 
-    toggle('c-inflate', s.cortexSurface === 'inflated', (on) => { s.cortexSurface = on ? 'inflated' : 'pial'; });
+    const shell = $('c-shell');
+    const showSulci = () => { const w = $('c-sulci-wrap'); if (w) w.style.display = s.cortexSurface === 'veryinflated' ? '' : 'none'; };
+    if (shell) {
+        shell.value = s.cortexSurface || 'pial';
+        infoIcon(shell, TIPS['c-shell']);
+        shell.addEventListener('change', () => { s.cortexSurface = shell.value; showSulci(); apply(); });
+    }
+    showSulci();
     toggle('c-outline', s.outline.enabled, (on) => { s.outline.enabled = on; });
     slider('c-cortex', s.glass.maxOpacity, (v) => { s.glass.maxOpacity = v; apply(); }, { min: 0, max: 2.0, step: 0.01 });
     color('c-brain-color', s.glass.color ?? '#ffffff', (hex) => {

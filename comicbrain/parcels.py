@@ -374,7 +374,7 @@ def values_to_vertex_maps(values, atlas, parcels_dir, require_all=False):
     if require_all and not covered.all():
         gaps = [names[i] for i in np.flatnonzero(~covered)]
         raise ValueError(f"{len(gaps)} of {len(names)} {atlas} parcels are missing from the table, "
-                         f"e.g. {gaps[:3]}; pass allow_missing to leave them unpainted")
+                         f"e.g. {gaps[:3]}; pass --allow-missing-regions (allow_missing=True in Python) to leave them unpainted")
 
     out = {}
     for hemi in ("lh", "rh"):
@@ -447,7 +447,7 @@ def table_to_maps(values, atlas, parcels_dir, allow_missing=False):
     gaps = [s for s in ASEG_SUBCORTEX.values() if s not in sub]
     if complete and gaps:
         raise ValueError(f"{len(gaps)} of 14 subcortical structures are missing from the table: "
-                         f"{gaps}; pass allow_missing to leave them uncoloured")
+                         f"{gaps}; pass --allow-missing-regions (allow_missing=True in Python) to leave them uncoloured")
     return maps, sub
 
 
@@ -492,8 +492,9 @@ def region_names(atlas, parcels_dir=None):
     d = Path(parcels_dir) if parcels_dir else Path(__file__).parent / "web" / "data" / "parcels"
     path = d / f"{atlas}.json"
     if not path.exists():
-        raise ValueError(f"atlas {atlas!r} is not baked here; `comicbrain parcels list` shows the "
-                         f"baked ones and `comicbrain parcels bake {atlas}` adds it")
+        if atlas not in ATLASES:
+            raise ValueError(f"unknown atlas {atlas!r}; `comicbrain parcels list` shows the atlases")
+        raise ValueError(f"atlas {atlas!r} is not baked here; `comicbrain parcels bake {atlas}` adds it")
     meta = json.loads(path.read_text())
     names = meta["names"]
     hemis = meta.get("hemis") or [None] * len(names)
@@ -508,6 +509,16 @@ def write_value_table(table, path):
     return path
 
 
+def available_atlases(parcels_dir):
+    """index.json's atlases whose payload is present in `parcels_dir`. Atlases that may not be
+    redistributed are baked locally and git-ignored, so a listed atlas can be missing."""
+    out = Path(parcels_dir)
+    index_path = out / "index.json"
+    index = json.loads(index_path.read_text())["atlases"] if index_path.exists() else {}
+    return {k: v for k, v in index.items()
+            if (out / f"{k}.bin.gz").exists() or (v.get("inlineLabels") and (out / f"{k}.json").exists())}
+
+
 def bake_parcellations(out_dir, names=None, cache=None):
     """Bake `names` (default: every shipped atlas) and rewrite index.json.
 
@@ -516,14 +527,13 @@ def bake_parcellations(out_dir, names=None, cache=None):
     out = Path(out_dir)
     names = list(names) if names else [k for k, v in ATLASES.items() if v["shipped"] and "inline" not in v]
     unknown = [n for n in names if n not in ATLASES]
-    assert not unknown, f"unknown parcellation(s): {unknown}. Known: {sorted(ATLASES)}"
+    if unknown:
+        raise ValueError(f"unknown atlas(es): {', '.join(unknown)}. Known: {', '.join(sorted(ATLASES))}")
 
     index_path = out / "index.json"
-    index = json.loads(index_path.read_text())["atlases"] if index_path.exists() else {}
     # Drop entries whose payload is gone (e.g. a locally-baked, git-ignored atlas on a fresh
     # clone) so the viewer's picker never offers something that cannot load.
-    index = {k: v for k, v in index.items()
-             if (out / f"{k}.bin.gz").exists() or (v.get("inlineLabels") and (out / f"{k}.json").exists())}
+    index = available_atlases(out)
     for name in names:
         index[name] = bake_parcellation(name, out, cache=cache)
     out.mkdir(parents=True, exist_ok=True)

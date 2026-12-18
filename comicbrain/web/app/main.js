@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three';
 import { resolveConfig } from '../core/presets.js?v=tidy-v1';
-import { loadColormaps } from '../core/colormap.js?v=dk68-v1';
+import { loadColormaps } from '../core/colormap.js?v=clim-v1';
 import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=tidy-v1';
 import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=tidy-v1';
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
@@ -22,7 +22,7 @@ import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, 
 import { createEngine } from '../scene/renderer.js?v=tidy-v1';
 import { createColorbar } from '../controls/colorbar.js?v=tidy-v1';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=tidy-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=shape-v1';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=tidy-v1';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=tidy-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
@@ -595,7 +595,7 @@ async function handleUpload(files) {
                 (m) => setLoading(m + tag, note));
             if (!meta.surface || Object.keys(meta.surface).length === 0) {
                 setLoading('No supra-threshold vertices for ' + name + '.',
-                    'Surface maps must be on fsaverage (163842 vertices/hemisphere) or fs_LR 32k (32492).');
+                    'Surface maps must be on an fsaverage mesh (up to 163842 vertices per hemisphere) or fs_LR 32k (32492).');
                 await new Promise((r) => setTimeout(r, 2500));
                 continue;
             }
@@ -1044,7 +1044,6 @@ function syncGlobalControls() {
         if (box && box.classList.contains('numbox')) box.value = Number.isInteger(val) ? String(val) : String(Math.round(val * 1e4) / 1e4);
     };
     const setToggle = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('active', !!on); };
-    setToggle('c-inflate', s.cortexSurface === 'inflated');
     setToggle('c-outline', s.outline.enabled);
     setRange('c-cortex', s.glass.maxOpacity);
     setRange('c-outline-thresh', s.outline.threshold);
@@ -1068,6 +1067,8 @@ function syncGlobalControls() {
     };
     setSelect('c-voxel-line-mode', s.outline.voxelLineMode || 'alpha');
     setSelect('c-outline-sulci', s.outline.sulci || 'landmarks');
+    setSelect('c-shell', s.cortexSurface || 'pial');
+    { const w = document.getElementById('c-sulci-wrap'); if (w) w.style.display = s.cortexSurface === 'veryinflated' ? '' : 'none'; }
     setSelect('c-parc-atlas', s.parcellation?.atlas);
     setSelect('c-cut-interp', s.cutOverlay?.interpolation || 'linear');
     const slab = document.getElementById('c-cut-slab');

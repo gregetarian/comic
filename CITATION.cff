@@ -14,7 +14,7 @@ repository-code: "https://github.com/gregetarian/comic"
 url: "https://gregetarian.github.io/comic/"
 license: MIT
 doi: "10.5281/zenodo.25385349"
-version: "1.1.0"
+version: "1.2.0"
 date-released: "2026-12-18"
 keywords:
   - neuroimaging

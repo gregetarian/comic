@@ -216,8 +216,9 @@ comicbrain open
 ```
 
 This serves the same static application on `localhost` and opens it in your ordinary
-browser. It is mainly useful for working offline or pinning the viewer to an installed
-version. It is not
+browser. It is mainly useful for pinning the viewer to an installed version. It still needs
+an internet connection to process maps, because it fetches Pyodide and its scientific packages
+from a content delivery network. It is not
 more private than the hosted static site, because both process uploaded data locally.
 
 ## Scientific and technical limits

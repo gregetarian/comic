@@ -84,8 +84,17 @@ def resolve_view(name):
     return VIEWS[key]
 
 
+def check_view_count(grid, views):
+    """Raise ValueError when more views are named than the grid has cells."""
+    rows, cols = (int(x) for x in grid.lower().split("x"))
+    if len(views) > rows * cols:
+        raise ValueError(f"{len(views)} views do not fit a {grid} grid ({rows * cols} cells); "
+                         "use a larger grid or fewer views")
+
+
 def build_layout(grid, views):
-    """grid 'RxC', views list (row-major; '_' leaves a cell blank)."""
+    """grid 'RxC', views list (row-major; '_' leaves a cell blank). Views beyond the last
+    cell are left out; check_view_count reports them instead."""
     rows, cols = (int(x) for x in grid.lower().split("x"))
     panels = []
     for i, vname in enumerate(views):
@@ -308,6 +317,25 @@ def prepare_render_dir(nifti=None, threshold=2.3, include_subcortical=True, name
     return out_dir
 
 
+def check_colormaps(style):
+    """Raise ValueError for a colour map name the viewer does not have, with close matches.
+
+    The viewer would otherwise draw an unknown name in a fallback colour with an empty legend.
+    Names are case-sensitive, 'auto' picks one from the data, and '_r' gives a reversed map."""
+    import difflib
+    known = set(json.loads((WEB_DIR / "data" / "colormaps.json").read_text())["maps"]) | {"auto"}
+    names = [style.get("colormap")] + [(o or {}).get("colormap") for o in style.get("overlays") or []]
+    for name in names:
+        if name is None or (isinstance(name, str) and name in known):
+            continue
+        text = str(name)
+        close = [k for k in known if k.lower() == text.lower()]
+        close += [k for k in difflib.get_close_matches(text, sorted(known), n=3, cutoff=0.6) if k not in close]
+        hint = f"; did you mean {', '.join(close[:3])}?" if close else "."
+        raise ValueError(f"unknown colour map {text!r}{hint} Names are case-sensitive, 'auto' "
+                         "chooses one from the data, and '_r' reverses a map (for example RdBu_r).")
+
+
 def _render_config(layout, style, *, cmap, width, height, scale, background, colorbar,
                    colorbar_font, colorbar_fontsize, background_alpha, render_options=None):
     """Build the render-config.json the headless viewer consumes (the exact dict the old
@@ -332,6 +360,7 @@ def _render_config(layout, style, *, cmap, width, height, scale, background, col
         if isinstance(outline.get("silhouette"), dict):
             outline["silhouette"] = {**outline["silhouette"], "width": None}
     merged_style["colormap"] = cmap
+    check_colormaps(merged_style)
     cb_w = round(width * 0.22)   # colorbar scaled to the figure
     config = {
         "layout": layout,
@@ -408,7 +437,7 @@ class RenderSession:
                         raise RuntimeError(f"viewer error: {err}")
                     if colorbar_svg:
                         svg_bars = page.evaluate("""async () => {
-                            const {colorbarSVGs} = await import('./controls/colorbar.js?v=peak-v1');
+                            const {colorbarSVGs} = await import('./controls/colorbar.js?v=tidy-v1');
                             const e = window.__engine();
                             return colorbarSVGs(e.config, e.overlays, e.colormaps);
                         }""")
@@ -686,7 +715,7 @@ def render_orbit(nifti, out, *, layout, frames=24, degrees=360.0, fps=12, gif=Fa
         try:
             import imageio.v2 as imageio
             imageio.mimsave(str(out), [imageio.imread(fp) for fp in frame_paths],
-                            duration=1.0 / max(fps, 1), loop=0)
+                            duration=1000 / max(fps, 1), loop=0)   # milliseconds per frame (imageio 2.28 and later)
             print(f"Wrote {out} ({frames} frames @ {fps}fps)")
             return out
         except Exception as e:

@@ -2,9 +2,9 @@
   "version": "fsaverage-ico7-v2",
   "atlases": {
     "dk68": {
-      "label": "Desikan–Killiany (DK68)",
+      "label": "Desikan\u2013Killiany (DK68)",
       "nparcels": 68,
-      "source": "ENIGMA Toolbox aparc_fsa5 (fsaverage5 Desikan–Killiany)",
+      "source": "ENIGMA Toolbox aparc_fsa5 (fsaverage5 Desikan\u2013Killiany)",
       "license": "BSD-3-Clause; underlying FreeSurfer terms apply",
       "shipped": true,
       "inlineLabels": true,
@@ -20,24 +20,6 @@
       "shipped": true,
       "bytes": 73765,
       "uniqueNames": true
-    },
-    "aparc": {
-      "label": "Desikan-Killiany (68)",
-      "nparcels": 68,
-      "source": "FreeSurfer fsaverage",
-      "license": "FreeSurfer (not OSI)",
-      "shipped": false,
-      "bytes": 33422,
-      "uniqueNames": false
-    },
-    "yeo7": {
-      "label": "Yeo 7 networks",
-      "nparcels": 14,
-      "source": "FreeSurfer fsaverage (Yeo 2011)",
-      "license": "cite Yeo et al. 2011",
-      "shipped": false,
-      "bytes": 26496,
-      "uniqueNames": false
     },
     "schaefer100_7": {
       "label": "Schaefer 100 (7 networks)",

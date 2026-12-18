@@ -30,7 +30,7 @@ list with one value per map.
 | `layout` | `None` | A layout dictionary (from `cb.build_layout` or a recipe), in place of `grid` and `views`. |
 | `threshold` | `0` | Display threshold; values below it in magnitude are hidden. |
 | `clusterMin` | `0` | Hide clusters smaller than this many voxels. |
-| `cmap` | `"auto"` | Colour map name. |
+| `cmap` | `None` | Colour map name. `None` gives YlGnBu for one map and a different map for each of several (YlGnBu, Reds, Greens, Purples, ...), as on the command line; `"auto"` chooses one from the data. An unknown name raises `ValueError`. |
 | `clim` | `None` | `[low, high]` colour limits; automatic when omitted. |
 | `gamma` | `None` | Colour scale gamma (the default 0.5 lifts weak values; 1 is linear). |
 | `positiveOnly` | `None` | Drop negative values. |
@@ -43,7 +43,7 @@ list with one value per map.
 | `crop` | `"none"` | `"content"` trims the empty margins. |
 | `colorbar` | `True` | Also draw the colour bars. |
 | `include_subcortical` | `True` | Draw the subcortex, cerebellum and brainstem. |
-| `template` | `None` | A custom template directory made by `cb.bake_template`. |
+| `template` | `None` | A custom template directory made by `cb.bake_template`, or `"none"` for a volume-only figure: the map is meshed in its own space with no anatomical shell, for maps that are not in MNI152 space. |
 | `session` | `None` | A `cb.RenderSession` to reuse, so the browser starts once. |
 
 ```python

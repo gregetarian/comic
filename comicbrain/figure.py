@@ -152,17 +152,40 @@ def _to_paths(items):
     return paths, tmp
 
 
+# The colour maps a figure gets when none is named: YlGnBu for one map, and one map from this
+# palette per overlay for several. The command line and cb.render share it.
+DEFAULT_COLORMAPS = ["YlGnBu", "Reds", "Greens", "Purples", "Oranges", "Blues", "YlOrRd", "BuPu"]
+
+
+def default_colormaps(cmap, n, style=None):
+    """Fill in the default colour maps. None (the default) gives YlGnBu for one map and the
+    palette for several, unless `style` already names colour maps; in a per-overlay list, None
+    entries take the palette colour for their position. Anything else is returned unchanged."""
+    if isinstance(cmap, (list, tuple)):
+        return [c if c is not None else DEFAULT_COLORMAPS[i % len(DEFAULT_COLORMAPS)]
+                for i, c in enumerate(cmap)]
+    if cmap is not None:
+        return cmap
+    style = style or {}
+    if style.get("colormap") or any((o or {}).get("colormap") for o in style.get("overlays") or []):
+        return None
+    return DEFAULT_COLORMAPS[0] if n == 1 else [DEFAULT_COLORMAPS[i % len(DEFAULT_COLORMAPS)] for i in range(n)]
+
+
 def _layout_from(layout, views, grid):
     if layout is not None:
         return layout
     vlist = views if views is not None else DEFAULT_VIEWS
     if isinstance(vlist, str):
         vlist = [v.strip() for v in vlist.split(",")]
+    if views is not None:
+        from .render import check_view_count
+        check_view_count(grid, vlist)
     return build_layout(grid, vlist)
 
 
 def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
-           threshold=0, cmap="auto", clusterMin=0, colormapMode=None, gamma=None,
+           threshold=0, cmap=None, clusterMin=0, colormapMode=None, gamma=None,
            clim=None, positiveOnly=None, voxels=None, units=None, names=None,
            width=1600, height=1000, scale=2, include_subcortical=True,
            background="#ffffff", background_alpha=1.0, crop="none", colorbar=True,
@@ -170,13 +193,16 @@ def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
     """Render a NIfTI to a Figure. `nifti` may be a path, an in-memory nibabel image, or an
     (array, affine) pair --- or a list of these for a multi-overlay figure. Per-overlay kwargs
     accept a scalar (same for every overlay) or a list (one value per overlay). Intensity and
-    cluster thresholds both default to zero. `template` is a custom template dir or None.
+    cluster thresholds both default to zero. `cmap` defaults to YlGnBu for one map and to a
+    different colour map for each of several (YlGnBu, Reds, Greens, ...), as on the command
+    line; 'auto' chooses one from the data. `template` is a custom template dir or None.
     Pass an existing `session` (a RenderSession) to reuse one headless browser."""
     items = nifti if isinstance(nifti, list) else [nifti]
     paths, _tmpfiles = _to_paths(items)
     n = len(paths)
     nifti = paths[0] if n == 1 else paths
     layout = _layout_from(layout, views, grid)
+    cmap = default_colormaps(cmap, n, style)
     built, bake_thr = build_style(n, base=style, cmap=(None if cmap == "auto" else cmap),
                                   colormapMode=colormapMode, gamma=gamma, clim=clim,
                                   threshold=threshold, clusterMin=clusterMin,
@@ -187,7 +213,8 @@ def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
     sess = session or RenderSession(template_dir=(None if is_none else template))
     try:
         brain, cbar = sess.render(nifti, out, layout=layout, style=built, threshold=bake_thr,
-                                  cmap=cmap, width=width, height=height, scale=scale,
+                                  cmap=(cmap if isinstance(cmap, str) else built.get("colormap", "auto")),
+                                  width=width, height=height, scale=scale,
                                   include_subcortical=include_subcortical, background=background,
                                   background_alpha=background_alpha, colorbar=colorbar,
                                   crop=crop, names=names, classify=not is_none, return_bytes=True)

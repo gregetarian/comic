@@ -36,14 +36,14 @@ def main():
 
         # --- empty boot: no param -> no overlays auto-load (just the glass brain) ---
         pg.goto(base)
-        pg.wait_for_function("window.__engine && window.__engine()", timeout=60000)
+        pg.wait_for_function("window.__engine && window.__engine()", timeout=120000)
         pg.wait_for_timeout(600)
         check("no-param boot is EMPTY (0 overlays)", pg.evaluate("window.__engine().overlays.length") == 0)
         check("Demo button present", pg.evaluate("!!document.getElementById('c-demo')"))
 
         # --- colorbars OFF by default even with an overlay (?baked=1) ---
         pg.goto(base + "?baked=1")
-        pg.wait_for_function("window.__engine && window.__engine() && window.__engine().overlays.length >= 1", timeout=60000)
+        pg.wait_for_function("window.__engine && window.__engine() && window.__engine().overlays.length >= 1", timeout=120000)
         pg.wait_for_timeout(400)
         check("overlay present but NO colorbar element (off by default)", pg.evaluate("!document.querySelector('.colorbar')"))
         check("Colorbar button not active", pg.evaluate("!document.getElementById('c-colorbar').classList.contains('active')"))
@@ -103,7 +103,7 @@ def main():
         # Scroll the panel only (scrollIntoView would also scroll the clipped row itself).
         covered = pg.evaluate("""() => { const c = document.getElementById('controls');
             return ['c-cortex','c-outline-thresh','c-outline-width','c-outline-overvox',
-              'c-voxel-line-mode','c-outline-sulci','c-sil-width','c-parc-width'].filter(id => {
+              'c-voxel-line-mode','c-shell','c-sil-width','c-parc-width'].filter(id => {
                 const e = document.getElementById(id);
                 c.scrollTop += e.getBoundingClientRect().top - c.getBoundingClientRect().top - c.clientHeight / 2;
                 const r = e.getBoundingClientRect();

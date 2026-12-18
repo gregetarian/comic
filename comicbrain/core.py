@@ -161,15 +161,15 @@ def open_viewer(port=8421):
     handler = Handler
     for p in range(port, port + 100):
         try:
-            httpd = http.server.ThreadingHTTPServer(("", p), handler)
+            httpd = http.server.ThreadingHTTPServer(("127.0.0.1", p), handler)
             break
         except OSError:
             continue
     else:
         raise RuntimeError(f"No available port found near {port}")
-    url = f"http://localhost:{p}/"
-    print(f"Serving glass brain viewer at {url}")
-    print("Drop a NIfTI in the browser to render it (processed locally via Pyodide). Press Ctrl+C to stop.")
+    url = f"http://127.0.0.1:{p}/"
+    print(f"Serving the Comicbrain viewer at {url}")
+    print("Drag maps into the browser tab; it processes them itself and uploads nothing. Press Ctrl+C to stop.")
     threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
@@ -218,6 +218,7 @@ def build_parser():
     `comicbrain render` flag against it)."""
     import argparse
     from .datasets import EXAMPLE_MAPS
+    from .render import VIEWS
     parser = argparse.ArgumentParser(prog='comicbrain', description='Comicbrain neuroimaging figure composer')
     from . import __version__
     parser.add_argument('--version', action='version', version=f'comicbrain {__version__}')
@@ -242,7 +243,7 @@ def build_parser():
                                         'a --parcel-values table uses')
     pc.add_argument('action', choices=['list', 'bake', 'names'], nargs='?', default='list',
                     help="list: the atlases; bake: build atlases; names ATLAS: one region name per line")
-    pc.add_argument('names', nargs='*', help='atlas names to bake (default: every shipped one), or the '
+    pc.add_argument('names', nargs='*', metavar='ATLAS', help='atlas names to bake (default: every shipped one), or the '
                                              'one atlas whose region names to print')
 
     r = sub.add_parser('render', help='Render a custom multi-panel figure to PNG (headless)')
@@ -272,9 +273,9 @@ def build_parser():
     r.add_argument('--grid', default='2x4', help='grid as RxC, e.g. 2x2')
     r.add_argument('--views',
                    default='left_lateral,right_lateral,left_medial,right_medial,anterior,dorsal,subcortical_l,subcortical_r',
-                   help="comma-separated views, row-major. e.g. left_lateral,right_lateral,axial,frontal. "
-                        "'_' = blank cell. Aliases: axial=dorsal, frontal=anterior, etc. The "
-                        "cortex_subcort_l, _r, _lm and _rm views show one cortical hemisphere with the "
+                   help="comma-separated views, filling the grid row by row; '_' leaves a cell blank. "
+                        f"Views: {', '.join(VIEWS)}. Aliases include axial=dorsal and frontal=anterior. "
+                        "The cortex_subcort_l, _r, _lm and _rm views show one cortical hemisphere with the "
                         "subcortex and cerebellum of the opposite side")
     r.add_argument('--spec', default=None,
                    help="browser figure JSON. Supplies layout and saved settings; explicit style/output flags "
@@ -288,7 +289,9 @@ def build_parser():
     r.add_argument('-k', '--cluster-size', default='0',
                    help='cluster-extent threshold (voxels); scalar or per-overlay comma list. '
                         'Default 0 = do not hide small clusters')
-    r.add_argument('--cmap', default='YlGnBu', help="colormap name(s), or 'auto'; scalar or per-overlay comma list, e.g. Reds,YlGnBu")
+    r.add_argument('--cmap', default='YlGnBu',
+                   help="colour map name(s), or 'auto'; scalar or per-overlay comma list, e.g. Reds,YlGnBu. "
+                        "Default YlGnBu for one map, and YlGnBu, Reds, Greens, Purples, ... for several")
     r.add_argument('--colormap-mode', default=None, help='auto|sequential|diverging; scalar or per-overlay comma list')
     r.add_argument('--clim', default=None, help="colour limit 'VMIN,VMAX' (or ',VMAX'); pins the colour scale")
     r.add_argument('--units', default=None, help="display units, e.g. 'value=z,cluster=mm3'")
@@ -373,7 +376,7 @@ def build_parser():
                         '1.7, or the --line-w width when only that is given)')
     r.add_argument('--borders', default=None, metavar='ATLAS',
                    help='draw parcellation boundary lines on the cortical surface, e.g. '
-                        'schaefer400_7 / aparc / yeo7. `comicbrain parcels list` shows what is baked')
+                        'schaefer400_7 or dk68. `comicbrain parcels list` shows what is baked')
     r.add_argument('--border-color', default=None, metavar='#RRGGBB',
                    help='parcel boundary colour (default #1a1a1a)')
     r.add_argument('--border-w', type=float, default=None,
@@ -410,11 +413,12 @@ def build_parser():
                    help='draw no cortical fold lines; the outer contour stays')
     r.add_argument('--slice-anatomy', action='store_true',
                    help='on sliced panels (a --spec with per-panel slices), paint the anatomical T1 '
-                        'cross-section (white/gray matter) on the cut face, like a coronal MRI')
+                        'cross-section (white and grey matter) on the cut face, like a coronal MRI')
     r.add_argument('--cut-overlay', action='store_true',
                    help='on sliced panels, composite thresholded statistical values over the T1 cut face')
     r.add_argument('--cut-slab', type=float, default=None,
-                   help='cut-overlay max-absolute slab thickness in millimetres (default 1)')
+                   help='total depth searched around the cut for the strongest value, in millimetres; 0 '
+                        'samples the cut plane only (default 80)')
     r.add_argument('--cut-interpolation', choices=['linear', 'nearest'], default=None,
                    help='statistical-grid sampling on the cut face (default linear)')
     r.add_argument('--lines-over-voxels', action=argparse.BooleanOptionalAction, default=None,
@@ -433,7 +437,8 @@ def build_parser():
                    help="colorbar tick font-family (default Computer Modern roman)")
     r.add_argument('--colorbar-fontsize', type=float, default=None, help='colorbar tick font size (px)')
     r.add_argument('--margin', type=float, default=None,
-                   help='framing tightness; <1 packs brains closer (1.0 = no padding, default)')
+                   help='space around each brain in its panel; below 1 packs brains closer, 1 leaves '
+                        'no padding (default 1.04)')
     r.add_argument('--bg-alpha', type=float, default=None,
                    help='canvas background opacity 0..1; below 1 writes a transparent PNG. '
                         'Defaults to the spec canvas.bgAlpha, or 1 (opaque).')
@@ -470,12 +475,15 @@ def cli(argv=None):
 
     if args.command in ('open', 'show'):
         if args.nifti:
-            print("Note: NIfTIs are uploaded in the browser now (processed locally via Pyodide). "
-                  "Drag them in once the page opens.")
+            print("Note: maps given here are not loaded. Drag them into the browser tab once it "
+                  "opens; the browser processes them itself.")
         open_viewer(port=args.port)
 
     elif args.command == 'bake':
         from . import bake
+        if bool(args.out) != bool(args.surfaces) or ((args.inflated or args.aseg) and not args.out):
+            parser.error('a custom template needs both --out and --surfaces (--inflated and --aseg '
+                         'are optional extras); with no options, bake re-bakes the bundled fsaverage')
         if args.out:                       # custom template from BYO surfaces
             from .surfaces import load_surface_file
             import nibabel as nib
@@ -496,7 +504,10 @@ def cli(argv=None):
         from . import parcels as P
         out = WEB_DIR / 'data' / 'parcels'
         if args.action == 'bake':
-            P.bake_parcellations(out, args.names or None)
+            try:
+                P.bake_parcellations(out, args.names or None)
+            except ValueError as exc:
+                parser.error(str(exc))
         elif args.action == 'names':
             if len(args.names) != 1:
                 parser.error('parcels names takes one atlas, e.g. `comicbrain parcels names dk68`')
@@ -505,8 +516,7 @@ def cli(argv=None):
             except ValueError as exc:
                 parser.error(str(exc))
         else:
-            index_path = out / 'index.json'
-            baked = json.loads(index_path.read_text())['atlases'] if index_path.exists() else {}
+            baked = P.available_atlases(out)
             print(f"{'atlas':16s} {'parcels':>8s}  {'baked':5s}  source / licence")
             for name, spec in P.ATLASES.items():
                 info = baked.get(name)
@@ -587,9 +597,10 @@ def cli(argv=None):
                     args.threshold = '1e-9'
 
             if not args.nifti and not surface_maps and not input_maps:
-                parser.error("render needs at least one NIfTI (positional) or a --surface-map")
+                parser.error("render needs a map: a NIfTI path, --example NAME, --surface-map or --parcel-values")
             if surface_maps and (args.sweep is not None or args.orbit is not None):
-                parser.error("--surface-map is not supported with --sweep/--orbit yet")
+                parser.error("--sweep and --orbit take volume maps only (NIfTI paths or --example), "
+                             "not surface maps or parcel tables")
 
             descriptors = input_descriptors(args.nifti or None, surface_maps, input_maps)
             if args.parcel_values:
@@ -626,7 +637,11 @@ def cli(argv=None):
                 thresholds = processing_thresholds({**spec_doc, 'style': style}, n)
                 names = names or input_names({**spec_doc, 'style': style}, n)
             else:
-                layout = build_layout(args.grid, [v for v in args.views.split(',')])
+                views = [v for v in args.views.split(',')]
+                if 'views' in supplied:
+                    from .render import check_view_count
+                    check_view_count(args.grid, views)
+                layout = build_layout(args.grid, views)
                 # Apply defaults, then a style file, then only explicitly supplied flags.
                 # Share the same override rules as --spec so presets cannot be silently
                 # overwritten by argparse defaults.
@@ -644,7 +659,7 @@ def cli(argv=None):
                 if n > 1 and 'cmap' not in supplied and not args.style:
                     overlays = style.setdefault('overlays', [{} for _ in range(n)])
                     if not any((o or {}).get('colormap') for o in overlays):
-                        palette = ['YlGnBu', 'Reds', 'Greens', 'Purples', 'Oranges', 'Blues', 'YlOrRd', 'BuPu']
+                        from .figure import DEFAULT_COLORMAPS as palette
                         for i, overlay in enumerate(overlays):
                             overlay['colormap'] = palette[i % len(palette)]
                 cmap = style.get('colormap', 'auto')
@@ -680,7 +695,9 @@ def cli(argv=None):
                           background=spec_render.get('background', '#ffffff'), background_alpha=bg_alpha, crop=args.crop)
             if args.sweep is not None:                  # threshold/cluster sweep small-multiples
                 from .render import render_sweep
-                pname, vals = args.sweep.split('=', 1)
+                pname, sep, vals = args.sweep.partition('=')
+                if not sep or pname.strip() not in ('threshold', 'cluster'):
+                    parser.error("--sweep takes threshold=V1,V2,... or cluster=N1,N2,...")
                 cast = float if pname.strip() == 'threshold' else int
                 render_sweep(args.nifti[0], args.out, param=pname.strip(),
                              values=[cast(x) for x in vals.split(',')], **common)
@@ -712,7 +729,7 @@ def cli(argv=None):
                 from .render import export_colorbar_svgs
                 export_colorbar_svgs(args.out, input_maps=descriptors, style=style, thresholds=thresholds,
                                      template_dir=args.template, classify=not args.no_template)
-        except (ValueError, FileNotFoundError) as exc:
+        except (ValueError, FileNotFoundError, RuntimeError) as exc:
             parser.error(str(exc))
 
     else:
