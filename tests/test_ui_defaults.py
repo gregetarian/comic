@@ -5,11 +5,14 @@
   4. the Minimise chevron collapses the control rows (body.ctrl-min) and restores them;
   5. the colormap picker ships the full set (~150) incl RdPu/PuRd + reversed (_r) variants;
   6. the per-overlay ‹ › stepper cycles the colormap, and the Randomise button reassigns it.
+  7. with a map loaded and advanced settings ticked, the global row keeps its full height.
 Uses ?baked=1 (the pre-baked fixture overlay) so an overlay is present without booting Pyodide.
 """
 import functools, http.server, socketserver, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+from browser_errors import unexpected, watch_404s
 
 ROOT = Path(__file__).resolve().parent.parent / "comicbrain" / "web"
 
@@ -29,6 +32,7 @@ def main():
         pg = b.new_page(viewport={"width": 1400, "height": 900})
         pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
         pg.on("pageerror", lambda e: errs.append("PAGEERR " + str(e)))
+        missing = watch_404s(pg)
 
         # --- empty boot: no param -> no overlays auto-load (just the glass brain) ---
         pg.goto(base)
@@ -85,10 +89,30 @@ def main():
         check("ctrl-bar still visible when minimised", pg.evaluate("getComputedStyle(document.querySelector('.ctrl-bar')).display !== 'none'"))
         pg.click("#c-min"); pg.wait_for_timeout(200)
         check("restore: rows shown again", pg.evaluate("getComputedStyle(document.querySelector('#controls .row')).display !== 'none'"))
+
+        # --- advanced settings with a map loaded: the global row keeps its full height ---
+        # (a short window makes the overlay rows overflow the panel, which used to squeeze the
+        # global row to 56px and bury its second line of controls under the overlay rows)
+        pg.set_viewport_size({"width": 1100, "height": 560}); pg.wait_for_timeout(200)
+        if not pg.evaluate("document.getElementById('c-advanced').checked"):
+            pg.click("#c-advanced"); pg.wait_for_timeout(300)
+        row = pg.evaluate("""() => { const r = document.querySelector('#controls > .row');
+            return [r.scrollHeight, r.clientHeight]; }""")
+        check(f"global row shows its full height with a map loaded (content {row[0]}px, shown {row[1]}px)",
+              row[0] <= row[1] + 1)
+        # Scroll the panel only (scrollIntoView would also scroll the clipped row itself).
+        covered = pg.evaluate("""() => { const c = document.getElementById('controls');
+            return ['c-cortex','c-outline-thresh','c-outline-width','c-outline-overvox',
+              'c-voxel-line-mode','c-outline-sulci','c-sil-width','c-parc-width'].filter(id => {
+                const e = document.getElementById(id);
+                c.scrollTop += e.getBoundingClientRect().top - c.getBoundingClientRect().top - c.clientHeight / 2;
+                const r = e.getBoundingClientRect();
+                return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== e; }); }""")
+        check(f"advanced global controls reachable with a map loaded (covered: {covered})", not covered)
         b.close()
     httpd.shutdown()
 
-    bad = [e for e in errs if "favicon" not in e.lower()]
+    bad = unexpected(errs, missing)
     if bad: print("ERRORS:", *bad[:6], sep="\n  - ")
     ok = ok and not bad
     print("\n" + ("PASS — empty boot, colorbars off by default (toggle works), Demo button, minimisable controls, "

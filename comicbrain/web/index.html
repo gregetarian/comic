@@ -249,6 +249,10 @@
     .ctrl-min:hover { color: #444; }
     body.ctrl-min .ctrl-min { transform: rotate(180deg); }
     body.ctrl-min #controls > .row, body.ctrl-min #controls > #overlay-rows { display: none; }
+    /* The panel scrolls as a whole: its rows keep their full wrapped height. Without this the
+       flex column shrinks the global row to its 56px minimum once overlay rows fill the panel,
+       and the overlay rows then cover its second line of controls. */
+    #controls > .row, #controls > #overlay-rows { flex: none; }
     /* Expert controls (class adv) show only with "advanced settings" ticked in the header bar.
        Hidden controls keep their ids, state and recipe fields; only their display changes. */
     body:not(.show-adv) .adv { display: none !important; }

@@ -4,6 +4,8 @@ import functools, http.server, socketserver, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+from browser_errors import unexpected, watch_404s
+
 ROOT = Path(__file__).resolve().parent.parent / "comicbrain" / "web"
 
 
@@ -33,6 +35,7 @@ def main():
         pg = b.new_page(viewport={"width": 1400, "height": 900})
         pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
         pg.on("pageerror", lambda e: errs.append("PAGEERR " + str(e)))
+        missing = watch_404s(pg)
         pg.goto(f"http://127.0.0.1:{port}/index.html?baked=1")   # offline/instant boot: pre-baked fixture (no Pyodide)
         pg.wait_for_function("window.__engine && window.__engine() && window.__engine().overlays.length>=1", timeout=60000)
         pg.wait_for_timeout(400)
@@ -45,7 +48,7 @@ def main():
         check("non-cumulative (0 restores original)", back["maxDisp"] < 1e-4)
         b.close()
     httpd.shutdown()
-    bad = [e for e in errs if "favicon" not in e.lower()]
+    bad = unexpected(errs, missing)
     if bad: print("ERRORS:", *bad[:6], sep="\n  - ")
     ok = ok and not bad
     print("\n" + ("PASS — smooth+ smooths (size-preserving), scales, restores, no errors" if ok else "FAIL"))

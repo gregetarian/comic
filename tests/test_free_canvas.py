@@ -14,6 +14,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from browser_errors import unexpected, watch_404s
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from comicbrain.render import render_to_png
 
@@ -39,6 +41,7 @@ def main():
         logs = []
         page.on("console", lambda m: (errors.append(m.text) if m.type == "error" else logs.append(m.text)))
         page.on("pageerror", lambda e: errors.append("PAGEERROR: " + str(e)))
+        missing = watch_404s(page)
         page.goto(url)
 
         ev = page.evaluate
@@ -172,7 +175,7 @@ def main():
         browser.close()
     httpd.shutdown()
 
-    real_errors = [e for e in errors if "favicon" not in e.lower()]
+    real_errors = unexpected(errors, missing)
     if real_errors:
         print("\nCONSOLE/PAGE ERRORS:")
         for e in real_errors:
