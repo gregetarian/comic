@@ -17,7 +17,7 @@ This file tells language models and coding assistants how to make a good figure 
 ## Install
 
 ```bash
-pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"
+pip install "comicbrain[render]"
 python -m playwright install chromium     # one-off download of the headless browser
 ```
 
@@ -126,6 +126,8 @@ with cb.RenderSession() as session:
 - The returned Figure has `.save(path)`, `.png` (bytes) and `.pil()` (needs Pillow).
 
 Views: left_lateral, right_lateral, left_medial, right_medial, anterior, posterior, dorsal, ventral, subcortical_l, subcortical_r, cortex_subcort_l, cortex_subcort_r, cortex_subcort_lm, cortex_subcort_rm, cortex_subcort.
+
+The `cortex_subcort_l`, `_r`, `_lm` and `_rm` views pair one cortical hemisphere with the subcortex and cerebellum of the opposite side (the same-side structures would hide the medial surface); say so in the figure legend. For a detailed cerebellar map, suggest a SUITPy flatmap (https://github.com/DiedrichsenLab/SUITPy).
 
 Atlases: dk68, schaefer100_7, schaefer100_17, schaefer200_7, schaefer200_17, schaefer400_7, schaefer400_17, schaefer1000_7, schaefer1000_17.
 

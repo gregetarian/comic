@@ -9,7 +9,7 @@ This file is the recipe reference. The command-line and Python guide for assista
 **Quick start** (Python 3.9 or later; a figure takes 10 to 15 seconds on a CPU)
 
 ```bash
-pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"
+pip install "comicbrain[render]"
 python -m playwright install chromium
 # a bundled example map, so the first figure needs no data
 comicbrain render --example language --voxels smooth --threshold 3.1 --positive-only \
@@ -41,7 +41,7 @@ Several maps: list them in order (`comicbrain render a.nii.gz b.nii.gz --spec fi
 
 Each panel has a unique `id`, a `view` (sets the camera and which structures are shown; change `view` rather than `camera` or `content`), and exactly one of `cell` {row, col} (grid mode, counted from 0, optional `rowSpan`, `colSpan`) or `place` {x, y, w, h, z} (free mode: fractions 0..1 of `layout.canvas`, origin top left, z orders overlaps). Optional: `rotate` {yaw, pitch, roll} in degrees, `zoom`, `framing` {fit: "shared" keeps every brain the same size | "auto" fills each panel, margin}, `slice` (a cut through the brain), `content.surface` (per-panel cortical surface).
 
-Views: left_lateral, right_lateral, left_medial, right_medial, anterior, posterior, dorsal, ventral, subcortical_l, subcortical_r (subcortex and cerebellum of one side), cortex_subcort_l, cortex_subcort_r, cortex_subcort_lm, cortex_subcort_rm (one hemisphere with the opposite subcortex shown opaque), cortex_subcort (dorsal view of both).
+Views: left_lateral, right_lateral, left_medial, right_medial, anterior, posterior, dorsal, ventral, subcortical_l, subcortical_r (subcortex and cerebellum of one side), cortex_subcort_l, cortex_subcort_r, cortex_subcort_lm, cortex_subcort_rm (one cortical hemisphere with the subcortex and cerebellum of the opposite side shown opaque; say so in the legend), cortex_subcort (dorsal view of both).
 
 **Per-map style: `style.overlays[i]`**
 

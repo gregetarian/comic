@@ -69,7 +69,7 @@ Nothing needs to be installed.
 ### From the command line
 
 ```bash
-pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"
+pip install "comicbrain[render]"
 python -m playwright install chromium     # the headless browser that draws the figures
 ```
 
@@ -184,8 +184,10 @@ comicbrain render --parcel-values examples/hc001_1014/flight_minus_rest_Hz.csv \
 
 The recipe shows lateral and medial views of each hemisphere with the subcortex, brainstem and
 cerebellum where they sit in the head. In the viewer this is the **Cortex + subcortex** layout.
-For a separate map of the cerebellum, a flatmap from
-[SUITPy](https://github.com/DiedrichsenLab/SUITPy) shows it better than any 3D view. From Python,
+Each of these views (`cortex_subcort_l` and its siblings) pairs one cortical hemisphere with the
+subcortex and cerebellum of the **opposite** side, since the same-side structures would hide the
+medial surface; note this in the figure legend. For a detailed map of the cerebellum, a flatmap
+from [SUITPy](https://github.com/DiedrichsenLab/SUITPy) shows it better than any 3D view. From Python,
 `comicbrain.parcels.model_vector_to_table(values, names)` turns a model-order vector and its region
 names into the table; see
 [render_flight_minus_rest.py](https://github.com/gregetarian/comic/blob/main/examples/hc001_1014/render_flight_minus_rest.py).

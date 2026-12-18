@@ -271,7 +271,9 @@ def build_parser():
     r.add_argument('--views',
                    default='left_lateral,right_lateral,left_medial,right_medial,anterior,dorsal,subcortical_l,subcortical_r',
                    help="comma-separated views, row-major. e.g. left_lateral,right_lateral,axial,frontal. "
-                        "'_' = blank cell. Aliases: axial=dorsal, frontal=anterior, etc.")
+                        "'_' = blank cell. Aliases: axial=dorsal, frontal=anterior, etc. The "
+                        "cortex_subcort_l, _r, _lm and _rm views show one cortical hemisphere with the "
+                        "subcortex and cerebellum of the opposite side")
     r.add_argument('--spec', default=None,
                    help="browser figure JSON. Supplies layout and saved settings; explicit style/output flags "
                         "override them. Change layout in the recipe rather than combining --grid/--views.")

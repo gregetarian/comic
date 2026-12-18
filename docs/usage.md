@@ -116,10 +116,10 @@ of fsaverage only when none of them holds the atlas.
 
 ## Scripted rendering
 
-Until a packaged release is published, install from GitHub:
+Install the package with the renderer from PyPI:
 
 ```bash
-python -m pip install "comicbrain[render] @ git+https://github.com/gregetarian/comic"
+python -m pip install "comicbrain[render]"
 python -m playwright install chromium
 ```
 
@@ -153,6 +153,25 @@ comicbrain render faces.nii.gz language.nii.gz \
 
 Run `comicbrain render -h` for all options. Brain images are written as PNG files. Colour bars
 are separate by default and can also be exported as SVG.
+
+### Views
+
+`--views` (or `views=` in Python) takes these names, in row order:
+
+- `left_lateral`, `right_lateral`, `left_medial`, `right_medial`: one cortical hemisphere.
+- `anterior`, `posterior`, `dorsal`, `ventral`: both hemispheres.
+- `subcortical_l`, `subcortical_r`: the subcortex, cerebellum and brainstem of one side, without
+  the cortex.
+- `cortex_subcort_l`, `cortex_subcort_r`, `cortex_subcort_lm`, `cortex_subcort_rm`: the lateral
+  or medial view of one cortical hemisphere, with the subcortex and cerebellum of the
+  **opposite** side, and the brainstem, drawn opaque. In a medial view the same-side
+  structures would sit in front of the medial surface and hide it. `cortex_subcort_lm`, for example, shows the medial surface of the left hemisphere with the
+  right thalamus, basal ganglia and cerebellar hemisphere. Say so in the figure legend, and
+  show both sides if laterality matters.
+- `cortex_subcort`: a dorsal view of both hemispheres with the subcortex.
+
+The cerebellum appears as a 3D surface, which hides much of its folded cortex. For a detailed
+map of the cerebellum, use a flatmap from [SUITPy](https://github.com/DiedrichsenLab/SUITPy).
 
 ### Python and notebooks
 
