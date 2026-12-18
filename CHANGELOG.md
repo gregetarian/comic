@@ -1,0 +1,48 @@
+# Changelog
+
+Versions follow [semantic versioning](https://semver.org): the third number rises for fixes,
+the second for new features, and the first for changes that break existing commands or recipes.
+
+## 1.1.0 (2026-12-18)
+
+The first release on PyPI, and the first under the name Comicbrain. The `comic` command and
+`import comic` still work.
+
+### Added
+
+- HCP fs_LR 32k surface maps (GIFTI pairs and CIFTI dense scalars), drawn on a bundled fs_LR
+  mesh without resampling.
+- A very inflated cortical surface, with lines along the landmark sulci.
+- Parcel tables: the bundled Desikan-Killiany (DK68) atlas, Schaefer 1000 parcels with the 14
+  subcortical structures on one scale, and optional cerebellar cortex, brainstem and ventral
+  diencephalon rows.
+- Categorical display of label atlases with discrete colours.
+- **Ask AI** in the viewer, `llms.txt` and `AGENTS.md`, for editing figures with a chat or
+  coding assistant.
+- `comicbrain render --example`, `comicbrain parcels names` and `python -m comicbrain`.
+- One map at two thresholds: an outlined strict copy inside a translucent lenient copy.
+- A Python API reference (`docs/api.md`).
+
+### Changed
+
+- The default look: a whiter glass cortex (cortex alpha 1.17), 1 px fold lines at an edge
+  threshold of 0.02 and a 1.7 px outer contour, in the viewer, the command line and Python.
+  Version 1.0.0's look returns with `--cortex-alpha 0.09 --line-w 3.5 --edge-thr 0.018`.
+- Blobs take the colour of their peak along the line of sight, as a glass-brain projection does.
+- Fold lines have the same width in every panel and direction, start only at clear depth
+  steps and stay visible over blobs that lie behind the cortex.
+- Parcel colours switch exactly on their border lines.
+- The subcortex and cerebellum are drawn with clean, solid outlines.
+- Renders are several times faster.
+- A figure saved in the browser replays with the same framing, inputs, styles and legends
+  from the command line and Python.
+
+### Fixed
+
+- Blocky and smooth meshes sit on the NIfTI voxel centres.
+- Fold lines no longer show through the medial wall or cross a no-data patch.
+- A translucent overlay keeps its extent behind the glass cortex.
+
+## 1.0.0 (2026-08-31)
+
+The first tagged release, under the name Comic.

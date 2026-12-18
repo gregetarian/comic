@@ -87,3 +87,24 @@ def test_docs_use_no_em_dashes():
     # House style for everything a reader or language model learns Comicbrain from.
     bad = [str(p.relative_to(ROOT)) for p in DOCS if "\u2014" in p.read_text(encoding="utf-8")]
     assert not bad, f"em dashes in: {bad}"
+
+
+def test_api_reference_covers_the_public_api():
+    """docs/api.md has an entry for every public name, and names no call the package lacks."""
+    import comicbrain
+    text = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
+    missing = [n for n in comicbrain.__all__ if f"cb.{n}" not in text]
+    assert not missing, f"docs/api.md has no entry for: {missing}"
+    unknown = sorted({n for n in re.findall(r"\bcb\.([A-Za-z_]\w*)", text) if not hasattr(comicbrain, n)})
+    assert not unknown, f"docs/api.md names calls that do not exist: {unknown}"
+
+
+def test_version_is_the_same_everywhere():
+    import comicbrain
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    v = comicbrain.__version__
+    assert f'\nversion = "{v}"' in pyproject
+    assert f'\nversion: "{v}"' in citation
+    assert re.search(r"^## (\S+)", changelog, re.M).group(1) == v

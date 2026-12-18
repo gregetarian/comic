@@ -1,9 +1,10 @@
 [project]
 name = "comicbrain"
-version = "1.0.0"
+version = "1.1.0"
 description = "Compose and Overlay Multiple Images on Clear Brains: browser-based, scriptable 3D neuroimaging figures"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE", "NOTICE.md", "licenses/*"]
 requires-python = ">=3.9"
 authors = [{ name = "Greg Cooper", email = "greg.cooper@ucl.ac.uk" }]
 keywords = ["neuroimaging", "fmri", "brain", "visualisation", "visualization", "glass-brain", "nifti", "fsaverage"]
@@ -11,9 +12,10 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Visualization",
@@ -43,7 +45,9 @@ comic = "comicbrain.core:cli"    # the short alias, and the name before the rena
 [project.urls]
 Homepage = "https://gregetarian.github.io/comic/"
 Source = "https://github.com/gregetarian/comic"
-Documentation = "https://github.com/gregetarian/comic#readme"
+Documentation = "https://github.com/gregetarian/comic/blob/main/docs/usage.md"
+"API reference" = "https://github.com/gregetarian/comic/blob/main/docs/api.md"
+Changelog = "https://github.com/gregetarian/comic/blob/main/CHANGELOG.md"
 Issues = "https://github.com/gregetarian/comic/issues"
 
 [tool.pytest.ini_options]
@@ -55,7 +59,7 @@ markers = [
 ]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

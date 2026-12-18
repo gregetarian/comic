@@ -15,12 +15,12 @@
 
 <p align="center">
   <a href="https://github.com/gregetarian/comic/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/gregetarian/comic/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue.svg"></a>
-  <a href="pyproject.toml"><img alt="Python 3.9 or later" src="https://img.shields.io/badge/python-3.9%2B-blue.svg"></a>
+  <a href="https://github.com/gregetarian/comic/blob/main/LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue.svg"></a>
+  <a href="https://github.com/gregetarian/comic/blob/main/pyproject.toml"><img alt="Python 3.9 or later" src="https://img.shields.io/badge/python-3.9%2B-blue.svg"></a>
 </p>
 
 <p align="center">
-  <img src="figures/readme/composition.png" width="100%"
+  <img src="https://raw.githubusercontent.com/gregetarian/comic/main/figures/readme/composition.png" width="100%"
        alt="Four meta-analytic maps (faces, addiction, default network and language), each in its own colour, drawn as smooth translucent blobs inside a glass brain with inked fold lines, in left and right lateral and medial views around a dorsal view">
 </p>
 
@@ -51,7 +51,7 @@ render it again later.
   resolution takes 10 to 15 seconds on an ordinary CPU; no GPU is needed.
 - **Private.** The web app reads your files on your own computer and uploads nothing.
 - **Ready for AI assistants.** Recipes are plain JSON that a language model can read and edit.
-  The app's **Ask AI** button passes edits through any chat assistant, and [`llms.txt`](llms.txt)
+  The app's **Ask AI** button passes edits through any chat assistant, and [`llms.txt`](https://github.com/gregetarian/comic/blob/main/llms.txt)
   tells coding assistants how to drive the package.
 
 Comicbrain is a figure composer. Analysis packages such as FSL, SPM, AFNI, FreeSurfer and Nilearn
@@ -122,12 +122,12 @@ In Jupyter, `fig` displays inline. `cb.render` takes a path, a nibabel image, an
 pair, or a list of these for several maps; give per-map options as lists, such as
 `cmap=["YlGnBu", "Purples"]`. `cb.render_spec("figure.json", ["zstat1.nii.gz"])` renders a browser
 recipe with new data, and `with cb.RenderSession() as session:` keeps one browser open for a batch
-of figures. The [usage guide](docs/usage.md) covers the rest.
+of figures. The [usage guide](https://github.com/gregetarian/comic/blob/main/docs/usage.md) covers the rest.
 
 ## Gallery
 
 <p align="center">
-  <img src="figures/readme/parcels.png" width="80%"
+  <img src="https://raw.githubusercontent.com/gregetarian/comic/main/figures/readme/parcels.png" width="80%"
        alt="A signed field of 100 values painted on the Schaefer 100-parcel atlas in red and blue, on the pial surface in lateral, medial and dorsal views, with parcel borders and a grey medial wall">
 </p>
 
@@ -135,18 +135,18 @@ One value per parcel on the Schaefer 100-parcel, 17-network atlas, with parcel b
 and a grey medial wall.
 
 <p align="center">
-  <img src="figures/readme/thresholds.png" width="80%"
+  <img src="https://raw.githubusercontent.com/gregetarian/comic/main/figures/readme/thresholds.png" width="80%"
        alt="The language map at two thresholds in lateral, anterior and dorsal views: a strict copy opaque and outlined in black over a translucent copy at a lenient threshold">
 </p>
 
 One map at two thresholds: the strict copy is opaque and outlined, and a 40% opaque copy at the
 lenient threshold shows what lies below it.
 [Taylor and colleagues (2026)](https://doi.org/10.1038/s41592-026-03206-7) recommend showing such
-subthreshold context; [Publication figures](docs/publication-figures.md#transparency-and-thresholding)
+subthreshold context; [Publication figures](https://github.com/gregetarian/comic/blob/main/docs/publication-figures.md#transparency-and-thresholding)
 gives the command.
 
 Both figures, and the one at the top, come from
-[`examples/paper/make_figures.py`](examples/paper/make_figures.py), which prints the command
+[`examples/paper/make_figures.py`](https://github.com/gregetarian/comic/blob/main/examples/paper/make_figures.py), which prints the command
 behind every image.
 
 ## Work with an AI assistant
@@ -154,11 +154,11 @@ behind every image.
 - **Chat assistants.** In the app, **Ask AI** copies a prompt holding the figure's settings (never
   your data) for ChatGPT, Claude, Gemini or any other chat assistant. Paste the reply back and
   click **Apply**.
-- **Coding assistants.** Point the assistant at [`llms.txt`](llms.txt). It covers installation,
+- **Coding assistants.** Point the assistant at [`llms.txt`](https://github.com/gregetarian/comic/blob/main/llms.txt). It covers installation,
   the commands for common requests and the render, look, edit loop on `figure.json`.
-- **Working on this repository.** [`AGENTS.md`](AGENTS.md) gives the conventions and test commands.
+- **Working on this repository.** [`AGENTS.md`](https://github.com/gregetarian/comic/blob/main/AGENTS.md) gives the conventions and test commands.
 
-See [Using Comicbrain with an AI assistant](docs/ai-assistants.md) for both round trips.
+See [Using Comicbrain with an AI assistant](https://github.com/gregetarian/comic/blob/main/docs/ai-assistants.md) for both round trips.
 
 ## Cortex and subcortex on one scale
 
@@ -174,7 +174,7 @@ above), with linear spacing and limits at ±m, where m is the largest absolute v
 regions. Data without negative values use the upper half of the colour map from 0 to m, so a value
 has the same colour either way, and `--clim VMIN,VMAX` sets the limits explicitly. The 1,014-region
 example (the Schaefer 1,000-parcel 7-network atlas plus the 14 structures) is in
-[examples/hc001_1014](examples/hc001_1014):
+[examples/hc001_1014](https://github.com/gregetarian/comic/blob/main/examples/hc001_1014):
 
 ```bash
 comicbrain render --parcel-values examples/hc001_1014/flight_minus_rest_Hz.csv \
@@ -188,7 +188,7 @@ For a separate map of the cerebellum, a flatmap from
 [SUITPy](https://github.com/DiedrichsenLab/SUITPy) shows it better than any 3D view. From Python,
 `comicbrain.parcels.model_vector_to_table(values, names)` turns a model-order vector and its region
 names into the table; see
-[render_flight_minus_rest.py](examples/hc001_1014/render_flight_minus_rest.py).
+[render_flight_minus_rest.py](https://github.com/gregetarian/comic/blob/main/examples/hc001_1014/render_flight_minus_rest.py).
 
 ## Limits
 
@@ -201,19 +201,21 @@ names into the table; see
 
 ## Documentation
 
-- [Using Comicbrain](docs/usage.md): command line and Python reference, inputs, batches, troubleshooting
-- [Publication figures and colour scales](docs/publication-figures.md)
-- [Reusing `figure.json`](docs/reusing-figure-json.md)
-- [Using Comicbrain with an AI assistant](docs/ai-assistants.md) and [`llms.txt`](llms.txt)
-- [Methods and implementation](METHODS.md)
-- [Contributing](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md)
-- [Preparing a release and archive](docs/release-preparation.md)
+- [Using Comicbrain](https://github.com/gregetarian/comic/blob/main/docs/usage.md): command line, inputs, batches, troubleshooting
+- [Python API reference](https://github.com/gregetarian/comic/blob/main/docs/api.md)
+- [Publication figures and colour scales](https://github.com/gregetarian/comic/blob/main/docs/publication-figures.md)
+- [Reusing `figure.json`](https://github.com/gregetarian/comic/blob/main/docs/reusing-figure-json.md)
+- [Using Comicbrain with an AI assistant](https://github.com/gregetarian/comic/blob/main/docs/ai-assistants.md) and [`llms.txt`](https://github.com/gregetarian/comic/blob/main/llms.txt)
+- [Methods and implementation](https://github.com/gregetarian/comic/blob/main/METHODS.md)
+- [Contributing](https://github.com/gregetarian/comic/blob/main/CONTRIBUTING.md) and [`AGENTS.md`](https://github.com/gregetarian/comic/blob/main/AGENTS.md)
+- [Preparing a release and archive](https://github.com/gregetarian/comic/blob/main/docs/release-preparation.md)
+- [Changelog](https://github.com/gregetarian/comic/blob/main/CHANGELOG.md)
 
 ## Licence, citation and support
 
-Comicbrain is original open-source software under the [MIT License](LICENSE). Bundled third-party
-software and data keep the terms recorded in [NOTICE.md](NOTICE.md). If Comicbrain helps your
-work, please cite it with the metadata in [CITATION.cff](CITATION.cff) (GitHub's **Cite this
+Comicbrain is original open-source software under the [MIT License](https://github.com/gregetarian/comic/blob/main/LICENSE). Bundled third-party
+software and data keep the terms recorded in [NOTICE.md](https://github.com/gregetarian/comic/blob/main/NOTICE.md). If Comicbrain helps your
+work, please cite it with the metadata in [CITATION.cff](https://github.com/gregetarian/comic/blob/main/CITATION.cff) (GitHub's **Cite this
 repository** button formats it).
 
 Comicbrain was released as Comic up to and including version 1.0.0. The `comic` command and
