@@ -102,6 +102,21 @@ association maps for faces, addiction, default network and language.
 - Data terms: [Open Database License](https://github.com/neurosynth/neurosynth-data)
 - Citation: Yarkoni et al. (2011), *Nature Methods*, 8, 665-670
 
+### Example model output and simulated field
+
+`examples/hc001_1014/` holds one value per region for 1,014 regions (Schaefer 1000 parcels and
+14 subcortical structures): the change in firing rate, in hertz, between two conditions in a
+FastDMF dynamic mean-field model. It is model output supplied by the author as a display example
+and contains no imaging data.
+
+`examples/paper/fig2_eigenfield_03.csv`, the field shown in the manuscript's Figure 3, is
+simulated data with no biological interpretation.
+
+### Comic-style graphics
+
+The images in `comicbrain/web/kapow/` (the viewer's optional Kapow decorations) are
+royalty-free graphics that need no licence for redistribution.
+
 ## Vendored browser software and fonts
 
 ### Three.js

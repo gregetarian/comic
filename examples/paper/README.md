@@ -36,8 +36,8 @@ composition of Figure 2 alone takes about three. The time allowed for each rende
 pixel count (`render_timeout_ms` in `comicbrain/render.py`).
 
 Figure 3 shows the field in `fig2_eigenfield_03.csv`: one value per line for the 100 parcels of
-Schaefer 100 (17 networks), in the atlas's order with the left hemisphere first. The field is a
-display example with no biological interpretation, and `--field OTHER.csv` replaces it with another
+Schaefer 100 (17 networks), in the atlas's order with the left hemisphere first. The field is
+simulated data with no biological interpretation, and `--field OTHER.csv` replaces it with another
 field in the same form. The script checks that the field holds 100 finite, non-zero values (a zero
 would take the medial wall's grey) and writes a copy with region names to `paper_work/data/`, which
 the commands read; when that copy changes, the two parcel views are rendered again. A matching row

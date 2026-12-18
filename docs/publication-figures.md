@@ -254,7 +254,7 @@ comicbrain render data/faces_positive.nii.gz \
 
 `recipes/composition.json` describes the five-view, four-overlay Free Canvas composition and binds its styles to the file order shown above. The script writes both recipes to `examples/paper/recipes/` from the panel lists at its top, so a changed layout is a changed list. Headless Chromium draws in software, so the composition takes about three minutes; the time allowed for each render attempt grows with its pixel count.
 
-Figure 3 shows the field in `examples/paper/fig2_eigenfield_03.csv`, a display example with no biological interpretation. The same command builds it; `--field OTHER.csv` replaces the field with another of 100 values in the same order:
+Figure 3 shows the field in `examples/paper/fig2_eigenfield_03.csv`, simulated data with no biological interpretation. The same command builds it; `--field OTHER.csv` replaces the field with another of 100 values in the same order:
 
 ```bash
 python examples/paper/make_figures.py --work paper_work --only 3
