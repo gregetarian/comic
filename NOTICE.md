@@ -102,12 +102,11 @@ association maps for faces, addiction, default network and language.
 - Data terms: [Open Database License](https://github.com/neurosynth/neurosynth-data)
 - Citation: Yarkoni et al. (2011), *Nature Methods*, 8, 665-670
 
-### Example model output and simulated field
+### Simulated example data
 
-`examples/hc001_1014/` holds one value per region for 1,014 regions (Schaefer 1000 parcels and
-14 subcortical structures): the change in firing rate, in hertz, between two conditions in a
-FastDMF dynamic mean-field model. It is model output supplied by the author as a display example
-and contains no imaging data.
+`examples/parcels_1014/simulated_values.txt` holds simulated values, one for each of 1,014 regions
+(Schaefer 1000 parcels and 14 subcortical structures), written by `make_values.py` in the same
+folder. They are a display example with no biological interpretation.
 
 `examples/paper/fig2_eigenfield_03.csv`, the field shown in the manuscript's Figure 3, is
 simulated data with no biological interpretation.

@@ -13,12 +13,12 @@ from comicbrain import parcels as P
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "comicbrain" / "web" / "data"
-EXAMPLE = ROOT / "examples" / "hc001_1014"
+EXAMPLE = ROOT / "examples" / "parcels_1014"
 ATLAS = "schaefer1000_7"
 
 
 def _example():
-    values = np.loadtxt(EXAMPLE / "flight_minus_rest_Hz.txt")                 # (1014,)
+    values = np.loadtxt(EXAMPLE / "simulated_values.txt")                 # (1014,)
     names = (EXAMPLE / "model_order_names.txt").read_text().split()          # (1014,)
     return values, names
 
@@ -101,15 +101,15 @@ def test_subcortex_colours_are_the_colormap_colours_under_the_shared_limits():
 
 @pytest.mark.slow
 def test_cli_renders_the_1014_example_with_subcortex_in_its_scale_colour(tmp_path):
-    csv = P.write_value_table(P.model_vector_to_table(*_example(), ATLAS), tmp_path / "flight.csv")
-    out = tmp_path / "flight.png"
+    csv = P.write_value_table(P.model_vector_to_table(*_example(), ATLAS), tmp_path / "simulated.csv")
+    out = tmp_path / "simulated.png"
     recipe = EXAMPLE / "cortex_subcortex.json"
     r = subprocess.run([sys.executable, "-m", "comicbrain.core", "render", "--parcel-values", str(csv),
                         "--parcel-atlas", ATLAS, "--spec", str(recipe),
                         "-o", str(out), "--width", "900", "--height", "500", "--scale", "1"],
                        capture_output=True, text=True, cwd=ROOT)
     assert r.returncode == 0, r.stderr
-    assert (tmp_path / "flight_colorbars.png").exists()
+    assert (tmp_path / "simulated_colorbars.png").exists()
     from PIL import Image
     im = np.asarray(Image.open(out).convert("RGB")).astype(int)            # (500, 900, 3)
     values, _ = _example()

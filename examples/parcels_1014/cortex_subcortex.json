@@ -1,0 +1,43 @@
+{
+  "version": "2.0",
+  "template": { "kind": "mni", "dir": null, "space": "MNI152" },
+  "inputs": [
+    { "slot": 1, "name": "simulated", "type": "parcel", "atlas": "schaefer1000_7" }
+  ],
+  "layout": {
+    "mode": "grid",
+    "grid": { "rows": 2, "cols": 2, "rowWeights": [1, 1], "colWeights": [1, 1] },
+    "panels": [
+      { "id": "L_lat", "title": "L + Subcort (opaque)", "view": "cortex_subcort_l", "cell": { "row": 0, "col": 0 },
+        "camera": { "plane": "left_lateral" }, "framing": { "fit": "shared" },
+        "content": { "roles": ["cortex", "anatomy", "voxel"], "hemisphere": "lh", "anatomyHemisphere": "rh",
+                     "categories": null, "anatomyCategories": ["subcort_r", "cereb_r", "brainstem"],
+                     "voxelCategories": ["lh_cortex", "subcort_r", "cereb_r", "brainstem"], "anatomyStyle": "opaque" } },
+      { "id": "R_lat", "title": "R + Subcort (opaque)", "view": "cortex_subcort_r", "cell": { "row": 0, "col": 1 },
+        "camera": { "plane": "right_lateral" }, "framing": { "fit": "shared" },
+        "content": { "roles": ["cortex", "anatomy", "voxel"], "hemisphere": "rh", "anatomyHemisphere": "lh",
+                     "categories": null, "anatomyCategories": ["subcort_l", "cereb_l", "brainstem"],
+                     "voxelCategories": ["rh_cortex", "subcort_l", "cereb_l", "brainstem"], "anatomyStyle": "opaque" } },
+      { "id": "L_med", "title": "L Medial + Subcort", "view": "cortex_subcort_lm", "cell": { "row": 1, "col": 0 },
+        "camera": { "plane": "left_medial" }, "framing": { "fit": "shared" },
+        "content": { "roles": ["cortex", "anatomy", "voxel"], "hemisphere": "lh", "anatomyHemisphere": "rh",
+                     "categories": null, "anatomyCategories": ["subcort_r", "cereb_r", "brainstem"],
+                     "voxelCategories": ["lh_cortex", "subcort_r", "cereb_r", "brainstem"], "anatomyStyle": "opaque" } },
+      { "id": "R_med", "title": "R Medial + Subcort", "view": "cortex_subcort_rm", "cell": { "row": 1, "col": 1 },
+        "camera": { "plane": "right_medial" }, "framing": { "fit": "shared" },
+        "content": { "roles": ["cortex", "anatomy", "voxel"], "hemisphere": "rh", "anatomyHemisphere": "lh",
+                     "categories": null, "anatomyCategories": ["subcort_l", "cereb_l", "brainstem"],
+                     "voxelCategories": ["rh_cortex", "subcort_l", "cereb_l", "brainstem"], "anatomyStyle": "opaque" } }
+    ]
+  },
+  "style": {
+    "colormap": "RdBu_r",
+    "gamma": 1,
+    "threshold": 1e-9,
+    "units": { "value": "Hz" },
+    "voxel": { "surfaceBase": "#cccccc" },
+    "outline": { "width": 6 },
+    "parcellation": { "enabled": true, "atlas": "schaefer1000_7", "width": 1.5 }
+  },
+  "render": { "width": 1600, "height": 1100, "pixelRatio": 2, "background": "#ffffff", "colorbar": true }
+}

@@ -11,7 +11,7 @@
 import { resolveColormap } from '../core/colormap.js?v=clim-v1';
 import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=tidy-v1';
 import { createCmapPicker } from './cmap-picker.js?v=shape-v1';
-import { PRESET_LABELS } from '../core/presets.js?v=tidy-v1';
+import { PRESET_LABELS } from '../core/presets.js?v=sim-v1';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
 const $ = (id) => document.getElementById(id);

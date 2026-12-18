@@ -83,7 +83,7 @@ export const FIVE_VIEW = {
 // sit in the head, as in the default figure: each hemisphere's lateral and medial view with the
 // CONTRALATERAL subcortex drawn opaque, so in a medial view the other side's structures stand in
 // front of the medial wall. The subcortex is never split off into panels of its own. Mirrors
-// examples/hc001_1014/cortex_subcortex.json.
+// examples/parcels_1014/cortex_subcortex.json.
 const placed = (id, view, row, col) => ({
     id, title: VIEWS[view].title, view, cell: { row, col }, camera: { plane: VIEWS[view].plane },
     content: { ...VIEWS[view].content }, framing: SHARED,

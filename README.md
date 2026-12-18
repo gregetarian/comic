@@ -175,13 +175,13 @@ These maps use the diverging RdBu_r colour map by default (blue below zero, whit
 above), with linear spacing and limits at ±m, where m is the largest absolute value across all
 regions. Data without negative values use the upper half of the colour map from 0 to m, so a value
 has the same colour either way, and `--clim VMIN,VMAX` sets the limits explicitly. The 1,014-region
-example (the Schaefer 1,000-parcel 7-network atlas plus the 14 structures) is in
-[examples/hc001_1014](https://github.com/gregetarian/comic/blob/main/examples/hc001_1014):
+example (simulated values for the Schaefer 1,000-parcel 7-network atlas plus the 14 structures) is in
+[examples/parcels_1014](https://github.com/gregetarian/comic/blob/main/examples/parcels_1014):
 
 ```bash
-comicbrain render --parcel-values examples/hc001_1014/flight_minus_rest_Hz.csv \
-    --parcel-atlas schaefer1000_7 --spec examples/hc001_1014/cortex_subcortex.json \
-    -o flight_minus_rest.png
+comicbrain render --parcel-values examples/parcels_1014/simulated_values.csv \
+    --parcel-atlas schaefer1000_7 --spec examples/parcels_1014/cortex_subcortex.json \
+    -o simulated.png
 ```
 
 The recipe shows lateral and medial views of each hemisphere with the subcortex, brainstem and
@@ -192,7 +192,7 @@ medial surface; note this in the figure legend. For a detailed map of the cerebe
 from [SUITPy](https://github.com/DiedrichsenLab/SUITPy) shows it better than any 3D view. From Python,
 `comicbrain.parcels.model_vector_to_table(values, names)` turns a model-order vector and its region
 names into the table; see
-[render_flight_minus_rest.py](https://github.com/gregetarian/comic/blob/main/examples/hc001_1014/render_flight_minus_rest.py).
+[render_example.py](https://github.com/gregetarian/comic/blob/main/examples/parcels_1014/render_example.py).
 
 ## Limits
 

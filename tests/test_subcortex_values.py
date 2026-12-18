@@ -11,12 +11,12 @@ from comicbrain import pipeline
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "comicbrain" / "web" / "data"
-EXAMPLE = ROOT / "examples" / "hc001_1014"
+EXAMPLE = ROOT / "examples" / "parcels_1014"
 ATLAS = "schaefer1000_7"
 
 
 def _example():
-    values = np.loadtxt(EXAMPLE / "flight_minus_rest_Hz.txt")                 # (1014,)
+    values = np.loadtxt(EXAMPLE / "simulated_values.txt")                 # (1014,)
     names = (EXAMPLE / "model_order_names.txt").read_text().split()          # (1014,)
     return values, names
 
