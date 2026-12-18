@@ -16,6 +16,8 @@
 <p align="center">
   <a href="https://github.com/gregetarian/comic/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/gregetarian/comic/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/gregetarian/comic/blob/main/LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue.svg"></a>
+  <a href="https://pypi.org/project/comicbrain/"><img alt="PyPI" src="https://img.shields.io/pypi/v/comicbrain.svg"></a>
+  <a href="https://doi.org/10.5281/zenodo.25385349"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.25385349.svg"></a>
   <a href="https://github.com/gregetarian/comic/blob/main/pyproject.toml"><img alt="Python 3.9 or later" src="https://img.shields.io/badge/python-3.9%2B-blue.svg"></a>
 </p>
 
@@ -217,7 +219,8 @@ names into the table; see
 
 Comicbrain is original open-source software under the [MIT License](https://github.com/gregetarian/comic/blob/main/LICENSE). Bundled third-party
 software and data keep the terms recorded in [NOTICE.md](https://github.com/gregetarian/comic/blob/main/NOTICE.md). If Comicbrain helps your
-work, please cite it with the metadata in [CITATION.cff](https://github.com/gregetarian/comic/blob/main/CITATION.cff) (GitHub's **Cite this
+work, please cite the archived release ([doi:10.5281/zenodo.25385349](https://doi.org/10.5281/zenodo.25385349),
+which always points to the latest version) with the metadata in [CITATION.cff](https://github.com/gregetarian/comic/blob/main/CITATION.cff) (GitHub's **Cite this
 repository** button formats it).
 
 Comicbrain was released as Comic up to and including version 1.0.0. The `comic` command and
