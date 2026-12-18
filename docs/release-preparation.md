@@ -23,13 +23,15 @@ with a `v` in front.
 
 ## Publish
 
-1. Raise the version in the four files above and push to `main`.
-2. On GitHub, open **Releases**, choose **Draft a new release**, create the tag (for example
-   `v1.1.1`) on `main` and publish it.
-3. Publishing the release starts `.github/workflows/publish.yml`. It builds the package,
-   checks that the tag matches the version and uploads it to PyPI through trusted publishing
-   (the PyPI project trusts this workflow and its `pypi` environment). PyPI never accepts
-   the same version twice, so a mistake is corrected with a new version.
+1. Raise the version in the four files above, add its `CHANGELOG.md` entry and push to `main`.
+2. The push starts `.github/workflows/publish.yml`. When the new version has no tag yet, the
+   workflow builds the package, uploads it to PyPI through trusted publishing (the PyPI project
+   trusts this workflow and its `pypi` environment), then creates the tag (for example `v1.2.1`)
+   and the GitHub release, with the changelog entry as its notes. A push that leaves the
+   version unchanged publishes nothing.
+3. PyPI never accepts the same version twice, so a mistake is corrected with a new version.
+   Publishing a release by hand on GitHub (**Releases**, **Draft a new release**) still works
+   and uploads to PyPI in the same way.
 4. Zenodo archives each published release and gives it a version DOI. The concept DOI
    [10.5281/zenodo.25385349](https://doi.org/10.5281/zenodo.25385349) always resolves to the
    latest version.

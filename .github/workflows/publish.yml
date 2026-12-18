@@ -1,4 +1,10 @@
-# Build the package and publish it to PyPI when a GitHub release is published.
+# Build the package, publish it to PyPI and create the GitHub release.
+#
+# Two ways to release:
+#   1. Push a commit to main that raises the version in pyproject.toml. If no tag vX.Y.Z exists
+#      yet, this workflow uploads the package to PyPI, then creates the tag and the GitHub release
+#      with that version's CHANGELOG.md entry as its notes.
+#   2. Publish a GitHub release by hand (tag vX.Y.Z). The workflow then uploads to PyPI.
 #
 # PyPI trusts this workflow directly ("trusted publishing"), so no password or token is stored.
 # One-time setup on pypi.org: Your account -> Publishing -> add a publisher with
@@ -9,29 +15,52 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  push:
+    branches: [main]
+    paths: [pyproject.toml, .github/workflows/publish.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Read the version and decide whether to publish
+        id: version
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            # A release published by hand: its tag must match the package version.
+            test "v$version" = "$GITHUB_REF_NAME"
+            publish=true
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            # A push to main: publish only a version that has no tag yet.
+            if [ -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then publish=true; fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version $version, publish: $publish"
+      - name: The changelog has an entry for this version
+        run: grep -q "^## ${{ steps.version.outputs.version }} " CHANGELOG.md
       - name: Build the sdist and wheel
         run: |
           python -m pip install build twine
           python -m build
           python -m twine check --strict dist/*
-      - name: The tag matches the package version
-        if: github.event_name == 'release'
-        run: |
-          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          test "v$version" = "$GITHUB_REF_NAME"
       - name: Install the wheel and import it
         run: |
           python -m pip install dist/*.whl
@@ -44,7 +73,7 @@ jobs:
           path: dist/
 
   publish:
-    if: github.event_name == 'release'
+    if: needs.build.outputs.publish == 'true'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -58,3 +87,20 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  release:
+    # After a push to main has published a new version: tag it and create the GitHub release.
+    if: github.event_name == 'push' && needs.build.outputs.publish == 'true'
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the tag and the release from the changelog entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## " v " " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Comicbrain $VERSION" --notes-file notes.md
