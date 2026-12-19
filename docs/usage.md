@@ -222,6 +222,12 @@ fig.save("figure.png")
 Evaluating `fig` displays it inline in Jupyter or VS Code. Inputs may be paths, in-memory
 nibabel images, or `(array, affine)` pairs. Use one `cb.RenderSession()` for repeated output.
 
+The [tutorial notebook](../examples/tutorial.ipynb) works through these calls with the example
+maps: one map, several maps in one brain, recipes saved in the browser and a parcel table.
+Comicbrain 1.2.1 and earlier cannot start the renderer from a notebook cell directly. The
+notebook's first cell shows how to run it on a worker thread, which later versions do on
+their own.
+
 ## Reusing a browser figure
 
 `figure.json` records presentation state, not the input data. Reproducing a figure requires

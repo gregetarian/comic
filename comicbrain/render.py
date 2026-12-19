@@ -10,6 +10,8 @@ import json
 import os
 import copy
 import shutil
+import asyncio
+import functools
 import tempfile
 import threading
 import http.server
@@ -375,6 +377,23 @@ def _render_config(layout, style, *, cmap, width, height, scale, background, col
     return config, transparent
 
 
+def _in_event_loop():
+    """True in a thread that is running an asyncio loop, as a Jupyter kernel's main thread does."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def _on_session_thread(method):
+    """Run a RenderSession method on the thread that owns the session's browser."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        return self.call(method, self, *args, **kwargs)
+    return wrapper
+
+
 class RenderSession:
     """Holds ONE Playwright browser open across many renders (amortizes the ~0.7s launch) and
     can return PNG *bytes* (for inline notebook display) as well as write files. render_to_png,
@@ -387,13 +406,35 @@ class RenderSession:
     """
 
     def __init__(self, *, headless=True, gpu=False, template_dir=None, keep_dirs=False):
+        self.template_dir = template_dir
+        self.keep_dirs = keep_dirs
+        # Playwright's sync API refuses to start in a thread that runs an asyncio loop (a Jupyter
+        # kernel, for example), so there the browser lives on one worker thread of its own.
+        self._worker = self._worker_id = None
+        if _in_event_loop():
+            from concurrent.futures import ThreadPoolExecutor
+            self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="comicbrain-render")
+            self._worker_id = self._worker.submit(threading.get_ident).result()
+        try:
+            self.call(self._launch, headless, gpu)
+        except BaseException:
+            if self._worker is not None:
+                self._worker.shutdown()
+            raise
+
+    def _launch(self, headless, gpu):
         from playwright.sync_api import sync_playwright
         self._pw = sync_playwright().start()
         args = ["--ignore-gpu-blocklist"] + ([] if gpu else ["--use-gl=angle", "--use-angle=swiftshader"])
         self.browser = self._pw.chromium.launch(headless=headless, args=args)
-        self.template_dir = template_dir
-        self.keep_dirs = keep_dirs
 
+    def call(self, fn, *args, **kwargs):
+        """Run fn on the thread that owns the browser; use it for any direct work on .browser."""
+        if self._worker is None or threading.get_ident() == self._worker_id:
+            return fn(*args, **kwargs)
+        return self._worker.submit(fn, *args, **kwargs).result()
+
+    @_on_session_thread
     def render(self, nifti=None, out_png=None, *, layout, style=None, threshold=2.3, cmap="auto",
                width=1600, height=1000, scale=2, include_subcortical=True,
                background="#ffffff", background_alpha=1.0, colorbar=True, colorbar_font=None,
@@ -490,6 +531,7 @@ class RenderSession:
                   f"  ({width}x{height} @{scale}x, {n_overlays} overlay{'s' if n_overlays != 1 else ''})")
         return (brain, cbar) if return_bytes else (Path(out_png) if out_png is not None else brain)
 
+    @_on_session_thread
     def orbit(self, nifti, *, layout, yaws, style=None, threshold=2.3, cmap="auto",
               width=1600, height=1000, scale=2, include_subcortical=True,
               background="#ffffff", background_alpha=1.0, classify=True, names=None,
@@ -540,6 +582,11 @@ class RenderSession:
         return out
 
     def close(self):
+        self.call(self._shutdown)
+        if self._worker is not None and threading.get_ident() != self._worker_id:
+            self._worker.shutdown()
+
+    def _shutdown(self):
         self.browser.close()
         self._pw.stop()
 
@@ -633,17 +680,19 @@ def _colorbar_documents(config, metas, colormaps_json=None):
     httpd, port = _serve_dir(WEB_DIR)
     try:
         with RenderSession() as session:
-            page = session.browser.new_page()
-            try:
-                page.goto(f'http://localhost:{port}/data/scene.json', wait_until='domcontentloaded')
-                return page.evaluate("""async ({config, metas, cj}) => {
-                    const {normalizeConfig} = await import('/core/config-schema.js');
-                    const {loadColormaps} = await import('/core/colormap.js');
-                    const {colorbarSVGs} = await import('/controls/colorbar.js');
-                    return colorbarSVGs(normalizeConfig(config), metas, loadColormaps(cj));
-                }""", {'config': config, 'metas': metas, 'cj': cj})
-            finally:
-                page.close()
+            def documents():
+                page = session.browser.new_page()
+                try:
+                    page.goto(f'http://localhost:{port}/data/scene.json', wait_until='domcontentloaded')
+                    return page.evaluate("""async ({config, metas, cj}) => {
+                        const {normalizeConfig} = await import('/core/config-schema.js');
+                        const {loadColormaps} = await import('/core/colormap.js');
+                        const {colorbarSVGs} = await import('/controls/colorbar.js');
+                        return colorbarSVGs(normalizeConfig(config), metas, loadColormaps(cj));
+                    }""", {'config': config, 'metas': metas, 'cj': cj})
+                finally:
+                    page.close()
+            return session.call(documents)
     finally:
         httpd.shutdown()
         httpd.server_close()

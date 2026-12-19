@@ -70,8 +70,10 @@ fig = cb.render("zstat1.nii.gz", threshold=3.1, voxels="smooth")
 fig.save("zstat1.png")
 ```
 
-The [usage guide](https://github.com/gregetarian/comic/blob/main/docs/usage.md) covers surfaces,
-parcel tables, batches and every option.
+The [tutorial notebook](https://github.com/gregetarian/comic/blob/main/examples/tutorial.ipynb)
+works through one map, several maps in one brain, recipes saved in the browser and a parcel
+table. The [usage guide](https://github.com/gregetarian/comic/blob/main/docs/usage.md) covers
+surfaces, parcel tables, batches and every option.
 
 ## Gallery
 
