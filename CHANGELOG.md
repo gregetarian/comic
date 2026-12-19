@@ -3,6 +3,20 @@
 Versions follow [semantic versioning](https://semver.org): the third number rises for fixes,
 the second for new features, and the first for changes that break existing commands or recipes.
 
+## 1.2.2 (2026-12-19)
+
+### Fixed
+
+- `cb.render`, `cb.render_spec`, `cb.Scene` and `cb.RenderSession` now work inside Jupyter and
+  other programs that run an asyncio event loop. Earlier versions stopped there with an error
+  from Playwright. The pixels of a render are unchanged.
+
+### Added
+
+- A tutorial notebook, `examples/tutorial.ipynb`: one map, the three ways to draw a volume,
+  several maps in one brain, recipes saved in the browser, one map at two thresholds and a
+  parcel table.
+
 ## 1.2.1 (2026-12-18)
 
 ### Changed

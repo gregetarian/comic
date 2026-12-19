@@ -16,8 +16,8 @@ repository-code: "https://github.com/gregetarian/comic"
 url: "https://gregetarian.github.io/comic/"
 license: MIT
 doi: "10.5281/zenodo.25385349"
-version: "1.2.1"
-date-released: "2026-12-18"
+version: "1.2.2"
+date-released: "2026-12-19"
 keywords:
   - neuroimaging
   - fMRI

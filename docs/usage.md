@@ -224,9 +224,7 @@ nibabel images, or `(array, affine)` pairs. Use one `cb.RenderSession()` for rep
 
 The [tutorial notebook](../examples/tutorial.ipynb) works through these calls with the example
 maps: one map, several maps in one brain, recipes saved in the browser and a parcel table.
-Comicbrain 1.2.1 and earlier cannot start the renderer from a notebook cell directly. The
-notebook's first cell shows how to run it on a worker thread, which later versions do on
-their own.
+Rendering inside Jupyter needs Comicbrain 1.2.2 or later.
 
 ## Reusing a browser figure
 
