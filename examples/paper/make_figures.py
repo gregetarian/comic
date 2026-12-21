@@ -19,8 +19,10 @@ a command printed in this file and run as written, from a working directory that
    recipes/composition.json, which this script writes from COMPOSITION below; (B) the language
    map as exposed voxel faces, a smooth mesh and a cortical projection.
 4. Figure 3: a field of 100 values on the Schaefer 100-parcel, 17-network atlas, (A) in five views
-   of the pial surface and (B) in lateral views of the very inflated surface, rendered from
-   recipes/parcels_pial.json and recipes/parcels_veryinflated.json. The field holds one value per
+   of the pial surface, (B) in lateral views of the very inflated surface and (C) in four views of
+   that surface with the parcels at or beyond 0.5 in magnitude outlined, rendered from
+   recipes/parcels_pial.json, recipes/parcels_veryinflated.json and recipes/parcels_highlight.json.
+   The field holds one value per
    line, in the atlas's region order with the left hemisphere first; it is a display example with
    no biological interpretation, and --field replaces it. The script writes a copy with region
    names, which the commands read, and renders the views again when that copy changes.
@@ -157,7 +159,8 @@ def composition_recipe():
 FIELD = HERE / "fig2_eigenfield_03.csv"
 FIELD_ATLAS = "schaefer100_17"
 FIELD_TABLE = "data/eigenfield_schaefer100_17_named.csv"
-FIELD_IMAGES = (("parcels_pial.json", "parcels_pial.png"), ("parcels_veryinflated.json", "parcels_veryinflated.png"))
+FIELD_IMAGES = (("parcels_pial.json", "parcels_pial.png"), ("parcels_veryinflated.json", "parcels_veryinflated.png"),
+                ("parcels_highlight.json", "parcels_highlight.png"))
 FIELD_CMAP, FIELD_LIMITS = "RdBu_r", (-1, 1)
 MEDIAL_WALL = "#dcdcdc"
 
@@ -174,6 +177,11 @@ def fig3_command(recipe, out):
 FIG3A = [("left_lateral", "Left lateral"), ("left_medial", "Left medial"), ("dorsal", "Dorsal"),
          ("right_lateral", "Right lateral"), ("right_medial", "Right medial")]
 FIG3B = [("left_lateral", "Left lateral"), ("right_lateral", "Right lateral")]
+# Figure 3C: the parcels at or beyond HIGHLIGHT in magnitude, outlined. Neighbouring parcels beyond
+# it share one outline, and a glow fades outwards from the line over GLOW_MM of cortical surface.
+FIG3C = [("left_lateral", "Left lateral"), ("left_medial", "Left medial"),
+         ("right_medial", "Right medial"), ("right_lateral", "Right lateral")]
+HIGHLIGHT, GLOW_MM = 0.5, 7
 
 
 def parcel_style(surface):
@@ -216,6 +224,24 @@ def parcels_veryinflated_recipe():
         "layout": {"grid": {"rows": 1, "cols": 2, "rowWeights": [1], "colWeights": [1, 1]}, "panels": panels},
         "style": parcel_style("veryinflated"),
         "render": {"width": 2000, "height": 800, "background": "#ffffff", "colorbar": False},
+        "inputs": parcel_input(),
+    }
+
+
+def parcels_highlight_recipe():
+    from comicbrain.render import resolve_view
+    panels = []
+    for index, (view, title) in enumerate(FIG3C):
+        plane, content, _ = resolve_view(view)
+        panels.append({"id": f"p{index}", "title": title, "camera": {"plane": plane},
+                       "cell": {"row": 0, "col": index}, "framing": {"fit": "shared"}, "content": content})
+    style = parcel_style("veryinflated")
+    style["highlight"] = {"enabled": True, "threshold": HIGHLIGHT, "color": "#000000", "width": 7, "opacity": 1,
+                          "glow": {"radius": GLOW_MM, "color": "#000000", "opacity": 0.55}}
+    return {
+        "layout": {"grid": {"rows": 1, "cols": 4, "rowWeights": [1], "colWeights": [1, 1, 1, 1]}, "panels": panels},
+        "style": style,
+        "render": {"width": 3600, "height": 720, "background": "#ffffff", "colorbar": False},
         "inputs": parcel_input(),
     }
 
@@ -543,6 +569,10 @@ def figure3_html(work):
 .pair .one { display: flex; flex-direction: column; align-items: center; }
 .pair img { height: 34mm; width: auto; display: block; }
 .pair .cap { font-size: 7.5pt; color: #333; margin-top: 1mm; }
+.four { display: flex; justify-content: space-between; margin-top: 2mm; }
+.four .one { display: flex; flex-direction: column; align-items: center; }
+.four img { height: 25mm; width: auto; display: block; }
+.four .cap { font-size: 7.5pt; color: #333; margin-top: 1mm; }
 .gap { height: 5mm; }
 """
     canvas, labels = canvas_labels(Image.open(work / "parcels_pial.png").convert("RGB"),
@@ -554,14 +584,20 @@ def figure3_html(work):
     pair = "".join(f'<div class="one"><img src="{png_uri(im)}"><div class="cap">{cap}</div></div>'
                    for im, (_, cap) in zip(split_columns(crop_content(Image.open(work / "parcels_veryinflated.png")
                                                                        .convert("RGB")), 2), FIG3B))
+    four = "".join(f'<div class="one"><img src="{png_uri(im)}"><div class="cap">{cap}</div></div>'
+                   for im, (_, cap) in zip(split_columns(crop_content(Image.open(work / "parcels_highlight.png")
+                                                                       .convert("RGB")), 4), FIG3C))
     return (f'<!doctype html><html><head><meta charset="utf-8"><style>{font_css()}{css}</style></head><body>'
             f'<div class="section"><span class="letter">A</span><span class="title">One value per cortical parcel</span></div>'
             f'<div class="sub">Schaefer 100 parcels in 17-network order, on the pial surface</div>'
             f'<div class="canvas"><img src="{png_uri(canvas)}">{labels}</div>{legend}<div class="gap"></div>'
             f'<div class="section"><span class="letter">B</span><span class="title">The same values on the very inflated surface</span></div>'
-            f'<div class="pair">{pair}</div>'
+            f'<div class="pair">{pair}</div><div class="gap"></div>'
+            f'<div class="section"><span class="letter">C</span><span class="title">Parcels at or beyond ±{HIGHLIGHT:g}, outlined</span></div>'
+            f'<div class="four">{four}</div>'
             f'<div class="key">Linear scale from −1 to 1. Grey: the medial wall, which has no parcel. '
-            'Thin lines mark parcel boundaries and heavier lines the cortical folds (in B, the central sulcus and the lateral fissure).</div></body></html>')
+            'Thin lines mark parcel boundaries and heavier lines the cortical folds (in B and C, the central sulcus and the lateral fissure). '
+            f'In C a black line with a glow encloses each group of neighbouring parcels whose values are {HIGHLIGHT:g} or more in magnitude.</div></body></html>')
 
 
 def figure4_html(work):
@@ -627,6 +663,7 @@ def main():
 
     recipes = {"glass_views.json": glass_views_recipe(), "composition.json": composition_recipe(),
                "parcels_pial.json": parcels_pial_recipe(), "parcels_veryinflated.json": parcels_veryinflated_recipe(),
+               "parcels_highlight.json": parcels_highlight_recipe(),
                **{recipe: thresholds_recipe(copies) for recipe, _, copies in FIG4}}
     (HERE / "recipes").mkdir(exist_ok=True)
     for name, recipe in recipes.items():

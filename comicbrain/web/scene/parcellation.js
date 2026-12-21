@@ -22,7 +22,7 @@
  * this same engine through Playwright) and a bring-your-own atlas needs no baking.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=crisp-v1';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN } from './materials.js?v=hl-v1';
 import { buildAdjacency, colorParcels, signedBoundaryFields, smoothFields, PLANES } from '../core/parcel-field.js?v=crisp-v1';
 
 /** Distances are capped here (mm). The line is ~1 mm wide, so anything beyond this is "far"; the

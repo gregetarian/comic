@@ -378,6 +378,13 @@ export function makeSharedVoxelUniforms(style = {}) {
         uOcclusionDepth: { value: null },
         uOcclusionViewportOrigin: { value: new THREE.Vector2() },
         uOcclusionViewportSize: { value: new THREE.Vector2(1, 1) },
+        // The cortex's nearest front-facing depth in this panel (renderCortexFrontDepth), which
+        // keeps a surface map on the visible face of the cortex. See makeSurfaceMaterial.
+        uShellDepth: { value: null },
+        uShellApply: { value: 0.0 },
+        uShellOrigin: { value: new THREE.Vector2() },
+        uShellSize: { value: new THREE.Vector2(1, 1) },
+        uShellTexSize: { value: new THREE.Vector2(1, 1) },
         uVeilStrength: { value: veil.strength ?? 0.40 },
         uVeilColor: { value: new THREE.Color(veil.color ?? 0xffffff) },
         uVeilK: { value: veil.k ?? 6.0 },
@@ -502,13 +509,35 @@ export function makeSurfaceMaterial(style = {}, shared) {
             .replace('#include <project_vertex>',
                 `#include <project_vertex>\n vViewZ = -mvPosition.z;\n ${SLICE_VERT_ASSIGN}`);
         shader.fragmentShader =
-            `uniform float uThreshold, uMaxAbs, uPositiveOnly, uNearZ, uFarZ, uDepthNearZ, uDepthFarZ, uDepthCut, uVeilStrength, uVeilK, uEmissiveBoost, uGlintAmt, uGlintPow;\n             uniform vec3 uVeilColor, uBaseColor;\n             uniform float uBaseApply, uMaskApply, uCrisp;\n             uniform vec3 uMaskColor, uNoDataColor;\n             varying float vThreshValue; varying float vMask; varying float vNoData; varying float vViewZ;\n             ${SLICE_FRAG_PARS}\n             ${CRISP_FRAG_PARS}\n             ${CRISP_SIDE}\n` + shader.fragmentShader;
+            `uniform float uThreshold, uMaxAbs, uPositiveOnly, uNearZ, uFarZ, uDepthNearZ, uDepthFarZ, uDepthCut, uVeilStrength, uVeilK, uEmissiveBoost, uGlintAmt, uGlintPow;\n             uniform vec3 uVeilColor, uBaseColor;\n             uniform float uBaseApply, uMaskApply, uCrisp;\n             uniform vec3 uMaskColor, uNoDataColor;\n             uniform sampler2D uShellDepth; uniform float uShellApply; uniform vec2 uShellOrigin, uShellSize, uShellTexSize;\n             varying float vThreshValue; varying float vMask; varying float vNoData; varying float vViewZ;\n             ${SLICE_FRAG_PARS}\n             ${CRISP_FRAG_PARS}\n             ${CRISP_SIDE}\n` + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
             `#include <color_fragment>
              if (gbSliceDiscard(vWorldPos)) discard;
              float gateZf = clamp((vViewZ - uDepthNearZ) / max(uDepthFarZ - uDepthNearZ, 1e-3), 0.0, 1.0);
              float keepDepth = max(0.02, 1.0 - clamp(uDepthCut, 0.0, 1.0));
              if (uDepthCut > 0.0001 && gateZf > keepDepth) discard;
+             // Paint the visible face of the cortex only. Where the map leaves the surface
+             // unpainted (no base colour, values below threshold) nothing in the depth buffer
+             // hides the folds behind, and a fold wall on the far side of the hemisphere that
+             // happens to face the camera used to show through as a sliver of colour. The glass
+             // cortex drops its own hidden folds against the same depth field (glassFrag). The
+             // farthest covered sample of a one-texel cross, plus some of the depth this fragment
+             // spans, keeps a steep visible face whole. That allowance is capped, because a far
+             // wall seen edge-on spans tens of millimetres in one pixel.
+             float gbViewZSpan = fwidth(vViewZ);
+             if (uShellApply > 0.5) {
+                 vec2 gbSuv = clamp((gl_FragCoord.xy - uShellOrigin) / max(uShellSize, vec2(1.0)), vec2(0.0), vec2(1.0));
+                 vec2 gbSdt = 1.0 / max(uShellTexSize, vec2(1.0));
+                 vec4 gbS = texture2D(uShellDepth, gbSuv);
+                 if (gbS.g > 0.5) {
+                     float gbShellZ = gbS.r * 500.0;
+                     vec4 gbQ = texture2D(uShellDepth, clamp(gbSuv + vec2(gbSdt.x, 0.0), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
+                     gbQ = texture2D(uShellDepth, clamp(gbSuv - vec2(gbSdt.x, 0.0), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
+                     gbQ = texture2D(uShellDepth, clamp(gbSuv + vec2(0.0, gbSdt.y), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
+                     gbQ = texture2D(uShellDepth, clamp(gbSuv - vec2(0.0, gbSdt.y), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
+                     if (vViewZ > gbShellZ + 1.5 + min(2.0 * gbViewZSpan, 2.0)) discard;
+                 }
+             }
              // Millimetres per screen pixel, from the bit-plane fields' screen gradients (a
              // distance field has a unit gradient in mm), taken before any branch so that the
              // derivatives are defined.

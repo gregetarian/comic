@@ -115,6 +115,15 @@ export const DEFAULTS = {
         // carries values there (most whole-surface analyses do) does not paint the wall.
         parcellation: { enabled: false, atlas: null, color: '#1a1a1a', width: 2.0, opacity: 1.0,
             medialWall: true, maskMedialWall: false, maskColor: null },
+        // Highlight: a line around the part of a surface map (a parcel table, a surface map or a
+        // volume drawn on the cortex) whose values pass `threshold`, and an optional glow outside
+        // it. Neighbouring regions above threshold share one outline. threshold null = the map's
+        // display threshold; a higher one outlines the strongest regions of a map shown in full.
+        // width is in output pixels, like every other line. glow.radius is in mm along the
+        // surface (0 = no glow) and glow.color null = the line's colour. An overlay can carry its
+        // own copy as style.overlays[i].highlight.
+        highlight: { enabled: false, threshold: null, color: '#000000', width: 5.0, opacity: 1.0,
+            glow: { radius: 0, color: null, opacity: 0.6 } },
         // Scene lights off by default — voxel colour comes from emissive (full flat
         // colormap) + the light-independent glint, so the colours stay saturated.
         lighting: { directional: 0, ambient: 0, headlight: true },
@@ -246,6 +255,12 @@ const widthOk = (w) => w == null || (typeof w === 'number' && w > 0);
 const alphaOk = (a) => a == null || (typeof a === 'number' && a >= 0 && a <= 1);
 const parcOk = (p) => !p || (colorOk(p.color) && widthOk(p.width)
     && (p.opacity == null || (typeof p.opacity === 'number' && p.opacity >= 0 && p.opacity <= 1)));
+const highlightOk = (h) => !h || (colorOk(h.color) && widthOk(h.width) && alphaOk(h.opacity)
+    && (h.threshold == null || (typeof h.threshold === 'number' && Number.isFinite(h.threshold)))
+    && (!h.glow || (colorOk(h.glow.color) && alphaOk(h.glow.opacity)
+        && (h.glow.radius == null || (typeof h.glow.radius === 'number' && h.glow.radius >= 0)))));
+const HIGHLIGHT_RULE = 'needs a #rgb/#rrggbb color, width > 0, opacity 0..1, a numeric or null threshold, '
+    + 'and a glow with radius >= 0, opacity 0..1 and a null or #rgb/#rrggbb color';
 const cutOk = (c) => !c || ((c.interpolation == null || c.interpolation === 'linear' || c.interpolation === 'nearest')
     && (c.slabMm == null || (typeof c.slabMm === 'number' && c.slabMm >= 0))
     && (c.opacity == null || (typeof c.opacity === 'number' && c.opacity >= 0 && c.opacity <= 1)));
@@ -267,6 +282,7 @@ export function validateConfig(cfg) {
     if (!['landmarks', 'all'].includes(cfg.style?.outline?.sulci ?? 'landmarks')) errors.push('style.outline.sulci must be landmarks or all');
     if (!widthOk(cfg.style?.outline?.silhouette?.width)) errors.push('style.outline.silhouette.width must be null or a positive number');
     if (!parcOk(cfg.style?.parcellation)) errors.push('style.parcellation needs a #rgb/#rrggbb color, width > 0, and opacity 0..1');
+    if (!highlightOk(cfg.style?.highlight)) errors.push(`style.highlight ${HIGHLIGHT_RULE}`);
     if (!alphaOk(cfg.style?.voxel?.opacity)) errors.push('style.voxel.opacity must be 0..1');
     if (!alphaOk(cfg.style?.voxel?.depthCut)) errors.push('style.voxel.depthCut must be 0..1');
     if (!depthModeOk(cfg.style?.voxel?.depthMode)) errors.push('style.voxel.depthMode must be manual, clusters, or anatomy');
@@ -282,6 +298,7 @@ export function validateConfig(cfg) {
         if (!depthModeOk(o.voxel?.depthMode)) errors.push(`style.overlays[${i}].voxel.depthMode must be manual, clusters, or anatomy`);
         if (!colorByOk(o.voxel?.colorBy)) errors.push(`style.overlays[${i}].voxel.colorBy must be peak or surface`);
         if (!cutOk(o.cutOverlay)) errors.push(`style.overlays[${i}].cutOverlay invalid`);
+        if (!highlightOk(o.highlight)) errors.push(`style.overlays[${i}].highlight ${HIGHLIGHT_RULE}`);
     });
     const panels = cfg.layout?.panels || [];
     if (!Array.isArray(panels) || panels.length === 0) errors.push('layout.panels must be a non-empty array');

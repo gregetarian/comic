@@ -8,7 +8,7 @@
  * colour means one value across cortex and subcortex.
  */
 import { resolveColormap, colorizeValues, deriveMaxAbs } from './colormap.js?v=clim-v1';
-import { overlayStyle } from './config-schema.js?v=tidy-v1';
+import { overlayStyle } from './config-schema.js?v=hl-v1';
 
 /**
  * Colour each structure of the first visible overlay that carries subcortexValues.

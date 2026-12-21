@@ -27,7 +27,7 @@
  * makes the clip test read the empty background as a surface sitting in front.
  */
 import * as THREE from 'three';
-import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN, CRISP_VERT_PARS, CRISP_VERT_ASSIGN, CRISP_FRAG_PARS } from './materials.js?v=crisp-v1';
+import { sliceUniforms, SLICE_FRAG_PARS, SLICE_VERT_PARS, SLICE_VERT_ASSIGN, CRISP_VERT_PARS, CRISP_VERT_ASSIGN, CRISP_FRAG_PARS } from './materials.js?v=hl-v1';
 
 /** Clear colour for every depth target: red = (R 1, G 0) = "far, no coverage".
  *  A colour primary is a fixed point of the sRGB transfer function, so it survives
@@ -196,20 +196,25 @@ void main(){
  *  alpha: the drawn mesh's `userData.regionId` (1, 2, ...), plus 0.5 on a back face (the inside of
  *  a structure seen through a cut). The region outline strokes wherever that key changes: each
  *  structure's contour and the border between two structures, never the small depth steps inside
- *  one structure. One material draws every mesh on the layer, so the id is set per draw. */
+ *  one structure. One material draws every mesh on the layer, so the id is set per draw.
+ *  A mesh with `userData.regionCover` 0 is drawn as background: it writes depth, so it hides what
+ *  lies behind it, but no coverage, so it gets no line of its own. The highlight outline uses this
+ *  to stroke only the highlighted structures, cut off where another structure is in front. */
 export function makeRegionDepthMaterial(side = THREE.DoubleSide) {
-    const uRegion = { value: 1 };
+    const uRegion = { value: 1 }, uCover = { value: 1 };
     const mat = new THREE.ShaderMaterial({
         vertexShader: depthVert,
-        fragmentShader: `uniform float uRegion; varying float vDepth;
+        fragmentShader: `uniform float uRegion, uCover; varying float vDepth;
 ${SLICE_FRAG_PARS}
-void main(){ if (gbSliceDiscard(vWorldPos)) discard; gl_FragColor = vec4(vDepth/500., 1., 0., uRegion + (gl_FrontFacing ? 0.0 : 0.5)); }`,
+void main(){ if (gbSliceDiscard(vWorldPos)) discard; gl_FragColor = vec4(vDepth/500., uCover, 0., uRegion + (gl_FrontFacing ? 0.0 : 0.5)); }`,
         side,
-        uniforms: { uRegion, ...sliceUniforms() },
+        uniforms: { uRegion, uCover, ...sliceUniforms() },
     });
     mat.onBeforeRender = (_r, _scene, _cam, _geometry, object) => {
-        const id = object.userData.regionId ?? 1;
-        if (uRegion.value !== id) { uRegion.value = id; mat.uniformsNeedUpdate = true; }
+        const id = object.userData.regionId ?? 1, cover = object.userData.regionCover ?? 1;
+        if (uRegion.value !== id || uCover.value !== cover) {
+            uRegion.value = id; uCover.value = cover; mat.uniformsNeedUpdate = true;
+        }
     };
     return mat;
 }
@@ -831,6 +836,7 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
             uBaseApply: s.uBaseApply,
             uMaskApply: s.uMaskApply,
             uWallKnown: s.uWallKnown,
+            uShellDepth: s.uShellDepth, uShellApply: s.uShellApply, uShellTexSize: s.uShellTexSize,
             uSheet, uCrispSheet, uBlankOnly,
             // share the overlay's slice uniforms so the voxel edges follow the cut too
             uSliceType: s.uSliceType, uSliceMode: s.uSliceMode,
@@ -839,21 +845,39 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
             uSliceMin: s.uSliceMin, uSliceMax: s.uSliceMax,
         },
         vertexShader: `attribute float aValue; attribute float aClusterSize; attribute float aNoData; attribute float aMask;
-            varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
+            varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask; varying vec4 vClip;
             ${SLICE_VERT_PARS}
             ${CRISP_VERT_PARS}
-            void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; vNoData=aNoData; vMask=aMask; ${SLICE_VERT_ASSIGN} ${CRISP_VERT_ASSIGN} gl_Position=projectionMatrix*p; }`,
+            void main(){ vec4 p = modelViewMatrix*vec4(position,1.); vDepth=-p.z; vT=aValue; vC=aClusterSize; vNoData=aNoData; vMask=aMask; ${SLICE_VERT_ASSIGN} ${CRISP_VERT_ASSIGN} gl_Position=projectionMatrix*p; vClip=gl_Position; }`,
         fragmentShader: `uniform float uThreshold, uPositiveOnly, uClusterMin, uDepthNearZ, uDepthFarZ, uDepthCut, uBaseApply, uMaskApply, uWallKnown, uSheet, uCrispSheet, uBlankOnly;
-            varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask;
+            varying float vDepth; varying float vT; varying float vC; varying float vNoData; varying float vMask; varying vec4 vClip;
+            uniform sampler2D uShellDepth; uniform float uShellApply; uniform vec2 uShellTexSize;
             ${SLICE_FRAG_PARS}
             ${CRISP_FRAG_PARS}
             void main(){
                 if (gbSliceDiscard(vWorldPos)) discard;
                 bool sub = abs(vT) < uThreshold || (uPositiveOnly > 0.5 && vT < 0.0);
                 bool blank = false;
+                float depthSpan = fwidth(vDepth);
                 if (uSheet > 0.5) {
                     // Mirror makeSurfaceMaterial (FrontSide): what it paints is solid, what it discards is a hole.
                     if (!gl_FrontFacing) discard;
+                    // ...and it paints the visible face of the cortex only (its uShell test). This
+                    // pass fills a whole target with the panel's camera, so the panel position comes
+                    // from the clip-space position.
+                    if (uShellApply > 0.5) {
+                        vec2 suv = clamp(vClip.xy / vClip.w * 0.5 + 0.5, vec2(0.0), vec2(1.0));
+                        vec2 sdt = 1.0 / max(uShellTexSize, vec2(1.0));
+                        vec4 sh = texture2D(uShellDepth, suv);
+                        if (sh.g > 0.5) {
+                            float shellZ = sh.r * 500.0;
+                            vec4 q = texture2D(uShellDepth, clamp(suv + vec2(sdt.x, 0.0), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
+                            q = texture2D(uShellDepth, clamp(suv - vec2(sdt.x, 0.0), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
+                            q = texture2D(uShellDepth, clamp(suv + vec2(0.0, sdt.y), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
+                            q = texture2D(uShellDepth, clamp(suv - vec2(0.0, sdt.y), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
+                            if (vDepth > shellZ + 1.5 + min(2.0 * depthSpan, 2.0)) discard;
+                        }
+                    }
                     bool wall = vMask < 0.5;
                     bool noData = vNoData > 0.5;
                     GbCrisp crisp = gbCrispPick(uCrispSheet);

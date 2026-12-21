@@ -14,7 +14,7 @@ The script:
 
 1. writes positive-only copies of the bundled maps to `paper_work/data/` (non-finite, negative and
    sub-2.3 values become zero, so both tools in Figure 1 receive identical inputs);
-2. writes the six recipes in `recipes/` from the panel lists in the script and copies them to
+2. writes the seven recipes in `recipes/` from the panel lists in the script and copies them to
    `paper_work/recipes/`;
 3. renders every brain image with a `comicbrain render` command printed in the script, run as
    written in `paper_work/`;
@@ -40,7 +40,9 @@ Schaefer 100 (17 networks), in the atlas's order with the left hemisphere first.
 simulated data with no biological interpretation, and `--field OTHER.csv` replaces it with another
 field in the same form. The script checks that the field holds 100 finite, non-zero values (a zero
 would take the medial wall's grey) and writes a copy with region names to `paper_work/data/`, which
-the commands read; when that copy changes, the two parcel views are rendered again. A matching row
+the commands read; when that copy changes, the three parcel renders are made again. Panel C
+outlines the parcels whose values are 0.5 or more in magnitude (`recipes/parcels_highlight.json`,
+the `highlight` block of its style), with one line round each group of neighbouring parcels. A matching row
 count cannot confirm the order; see
 [Plot a Schaefer parcel table](../../docs/publication-figures.md#plot-a-schaefer-parcel-table).
 

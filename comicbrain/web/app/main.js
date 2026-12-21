@@ -11,18 +11,18 @@
  *     for the Playwright driver to screenshot. Same engine + same array geometry as the browser.
  */
 import * as THREE from 'three';
-import { resolveConfig } from '../core/presets.js?v=sim-v1';
+import { resolveConfig } from '../core/presets.js?v=hl-v1';
 import { loadColormaps } from '../core/colormap.js?v=clim-v1';
-import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=tidy-v1';
-import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=tidy-v1';
+import { setOverlayStyle, overlayStyle } from '../core/config-schema.js?v=hl-v1';
+import { createPresetsUI, randomColormapName } from '../controls/style-presets.js?v=hl-v1';
 import { createAssistantPanel } from '../controls/assistant-panel.js?v=ai-v1';
-import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=tidy-v1';
+import { assistantPrompt, extractRecipe, recipeToConfig, describeChanges, syncInPlace } from '../core/assistant.js?v=hl-v1';
 import { contentBBoxPx } from '../core/bbox.js?v=dk68-v1';
 import { loadBaseScene, loadSurfaceVariant, loadCortexMesh, buildOverlayMeshes, buildCutVolume, loadOverlayArrays, loadAnatomyVolume, loadParcellation, loadParcellationIndex } from '../scene/asset-loader.js?v=tidy-v1';
-import { createEngine } from '../scene/renderer.js?v=tidy-v1';
-import { createColorbar } from '../controls/colorbar.js?v=tidy-v1';
+import { createEngine } from '../scene/renderer.js?v=hl-v1';
+import { createColorbar } from '../controls/colorbar.js?v=hl-v1';
 import { initKapow } from '../controls/kapow.js?v=dk68-v1';
-import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=sim-v1';
+import { bindGlobalControls, buildOverlayRows } from '../controls/bind.js?v=hl-v1';
 import { buildRenderText, usesFigureSpec, buildSpec } from '../controls/cli-export.js?v=tidy-v1';
 import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=tidy-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
@@ -1059,6 +1059,13 @@ function syncGlobalControls() {
     setToggle('c-parc-mask', s.parcellation?.maskMedialWall);
     setColor('c-parc-color', s.parcellation?.color);
     setRange('c-parc-width', s.parcellation?.width ?? 2.0);
+    setToggle('c-hl', s.highlight?.enabled);
+    setColor('c-hl-color', s.highlight?.color ?? '#000000');
+    setRange('c-hl-width', s.highlight?.width ?? 5);
+    setRange('c-hl-glow', s.highlight?.glow?.radius ?? 0);
+    setColor('c-hl-glow-color', s.highlight?.glow?.color ?? s.highlight?.color ?? '#000000');
+    setRange('c-hl-glow-alpha', s.highlight?.glow?.opacity ?? 0.6);
+    { const t = document.getElementById('c-hl-thr'); if (t) t.value = s.highlight?.threshold ?? ''; }
     setColor('c-brain-color', s.glass?.color);
     setRange('c-outline-overvox', s.outline.overVoxelOpacity ?? 1);
     const setSelect = (id, val) => {

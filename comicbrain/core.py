@@ -102,6 +102,10 @@ def _override_recipe_style(style, args, supplied, n):
         'surface_base': 'voxel.surfaceBase', 'no_data_color': 'voxel.noDataColor', 'silhouette_color': 'outline.silhouette.color',
         'silhouette_w': 'outline.silhouette.width', 'border_color': 'parcellation.color',
         'border_w': 'parcellation.width', 'mask_color': 'parcellation.maskColor',
+        'highlight_threshold': 'highlight.threshold', 'highlight_color': 'highlight.color',
+        'highlight_w': 'highlight.width', 'highlight_alpha': 'highlight.opacity',
+        'glow': 'highlight.glow.radius', 'glow_color': 'highlight.glow.color',
+        'glow_alpha': 'highlight.glow.opacity',
         'edge_mode': 'voxel.edges.mode', 'depth_mode': 'voxel.depthMode', 'color_by': 'voxel.colorBy',
         'subcortex_voxels': 'voxel.subcortexRepresentation',
         'cut_slab': 'cutOverlay.slabMm', 'cut_interpolation': 'cutOverlay.interpolation',
@@ -126,6 +130,10 @@ def _override_recipe_style(style, args, supplied, n):
                             ('slice_anatomy', 'sliceAnatomy', True), ('mask_medial_wall', 'parcellation.maskMedialWall', True)]:
         if flag in supplied:
             setp(path, val)
+    # Any highlight or glow flag turns the highlight on; --no-highlight turns it off.
+    if supplied & {'highlight', 'highlight_threshold', 'highlight_color', 'highlight_w', 'highlight_alpha',
+                   'glow', 'glow_color', 'glow_alpha'}:
+        setp('highlight.enabled', bool(args.highlight) if 'highlight' in supplied else True)
     if args.borders and 'borders' in supplied:
         setp('parcellation.enabled', True)
         setp('parcellation.atlas', args.borders)
@@ -381,6 +389,27 @@ def build_parser():
                    help='parcel boundary colour (default #1a1a1a)')
     r.add_argument('--border-w', type=float, default=None,
                    help='parcel boundary thickness in screen pixels (default 2.0)')
+    r.add_argument('--highlight', action=argparse.BooleanOptionalAction, default=None,
+                   help='outline the part of a map drawn on the cortical surface (a parcel table, a '
+                        'surface map, or a volume with --voxels surface) whose values pass the '
+                        'threshold. Neighbouring regions above threshold share one outline, and '
+                        'subcortical structures in a parcel table are outlined too')
+    r.add_argument('--highlight-threshold', type=float, default=None, metavar='VALUE',
+                   help='outline only values at or beyond this, so the strongest regions of a map '
+                        'shown in full can be picked out (default: the display threshold)')
+    r.add_argument('--highlight-color', default=None, metavar='#RRGGBB',
+                   help='highlight line colour (default #000000)')
+    r.add_argument('--highlight-w', type=float, default=None,
+                   help='highlight line thickness in output pixels (default 5)')
+    r.add_argument('--highlight-alpha', type=float, default=None,
+                   help='highlight line opacity 0..1 (default 1)')
+    r.add_argument('--glow', type=float, default=None, metavar='MM',
+                   help='add a glow outside the highlight line that fades over this many '
+                        'millimetres of cortical surface (default 0, no glow)')
+    r.add_argument('--glow-color', default=None, metavar='#RRGGBB',
+                   help='glow colour (default: the highlight line colour)')
+    r.add_argument('--glow-alpha', type=float, default=None,
+                   help='glow opacity at the line, 0..1 (default 0.6)')
     r.add_argument('--parcel-values', default=None, metavar='TABLE.csv',
                    help='a CSV/TSV of `region,value` (one row per parcel) painted flat onto the '
                         'cortical surface through the colormap. Needs --parcel-atlas (or --borders) '

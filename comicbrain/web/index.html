@@ -422,6 +422,16 @@
         <div class="sw"><span>border</span><input type="color" class="swatch" id="c-parc-color"></div>
         <div class="sw"><span>border w</span><input type="range" id="c-parc-width"></div>
       </div>
+      <div class="grp">
+        <span class="lab">Highlight</span>
+        <button class="btn" id="c-hl" title="Outline the part of a map on the cortical surface whose values pass the threshold. Neighbouring regions above threshold share one outline.">Outline</button>
+        <div class="sw"><span>from</span><input type="number" class="numbox" id="c-hl-thr" step="any" placeholder="map thr"></div>
+        <div class="sw"><span>line</span><input type="color" class="swatch" id="c-hl-color"></div>
+        <div class="sw"><span>line w</span><input type="range" id="c-hl-width"></div>
+        <div class="sw"><span>glow mm</span><input type="range" id="c-hl-glow"></div>
+        <div class="sw"><span>glow</span><input type="color" class="swatch" id="c-hl-glow-color"></div>
+        <div class="sw adv"><span>glow α</span><input type="range" id="c-hl-glow-alpha"></div>
+      </div>
       <div class="grp adv">
         <span class="lab">Light</span>
         <div class="sw"><span>direct</span><input type="range" id="c-directional"></div>
@@ -541,7 +551,7 @@
   }
   </script>
   <script type="module">
-    import('./app/main.js?v=sim-v1').catch((err) => {
+    import('./app/main.js?v=hl-v1').catch((err) => {
       console.error(err);
       const el = document.getElementById('loading');
       if (el) el.textContent = 'Error: ' + err.message;

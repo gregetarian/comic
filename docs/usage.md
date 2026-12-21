@@ -144,6 +144,34 @@ fsaverage subject on your machine. It looks in `$COMICBRAIN_FSAVERAGE`, then
 `$SUBJECTS_DIR/fsaverage` and `$FREESURFER_HOME/subjects/fsaverage`, and downloads MNE's copy
 of fsaverage only when none of them holds the atlas.
 
+### Outline the regions above a threshold
+
+`--highlight` draws a line round the part of a map on the cortical surface whose values pass the
+threshold. Neighbouring regions above the threshold share one outline, so the line follows the
+outer boundary of each group and leaves out the borders inside it. `--glow` adds a glow that
+starts at the line and fades outwards over the surface.
+
+```bash
+comicbrain render --parcel-values values.csv --parcel-atlas schaefer400_7 \
+    --highlight-threshold 0.5 --highlight-color '#000000' --highlight-w 6 \
+    --glow 8 --glow-color '#ffd23f' -o highlighted.png
+```
+
+- `--highlight-threshold` outlines only values at or beyond it, so the strongest regions of a map
+  shown in full can be picked out. Without it the outline follows the display threshold
+  (`--threshold`). Values count by magnitude; with `--positive-only`, positive values only.
+- The outline works for parcel tables, surface maps and volumes drawn with `--voxels surface`.
+  Subcortical structures in a parcel table are outlined when their value passes the threshold;
+  the glow is drawn on the cortical surface only.
+- `--highlight-w` is the line's thickness in output pixels, like the other lines. `--glow` is a
+  distance in millimetres along the cortical surface, so the glow grows with the brain.
+  `--highlight-alpha` and `--glow-alpha` set the two opacities, and `--glow-color` defaults to the
+  line's colour. A light line with a dark glow reads as a raised edge.
+- In a recipe the settings are `style.highlight`: `{"enabled": true, "threshold": 0.5, "color":
+  "#000000", "width": 6, "opacity": 1, "glow": {"radius": 8, "color": "#ffd23f", "opacity": 0.6}}`.
+  From Python, pass the same block as `style={"highlight": {...}}`. In the viewer the controls are
+  in the **Highlight** group.
+
 ## Scripted rendering
 
 Install the package with the renderer from PyPI:

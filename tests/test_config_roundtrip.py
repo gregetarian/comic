@@ -148,3 +148,25 @@ if __name__ == "__main__":
     test_good_spec_validates_and_is_a_fixed_point()
     test_none_template_rejects_shell_and_hemisphere_split()
     print("PASS — config round-trip + loud-failure spec validation")
+
+
+def test_highlight_block_is_validated():
+    cfg = json.loads(json.dumps(GOOD))
+    cfg["style"]["highlight"] = {"enabled": True, "threshold": None, "color": "#000000", "width": 6,
+                                 "opacity": 1, "glow": {"radius": 8, "color": None, "opacity": 0.6}}
+    cfg["style"].setdefault("overlays", [{}])
+    cfg["style"]["overlays"][0]["highlight"] = {"threshold": 0.5, "glow": {"radius": 0}}
+    spec.validate(cfg)
+    for path, bad in [(("width",), -1), (("opacity",), 2), (("color",), "black"), (("threshold",), "high"),
+                      (("glow", "radius"), -3), (("glow", "opacity"), 1.5), (("glow", "color"), "#12")]:
+        broken = json.loads(json.dumps(cfg))
+        block = broken["style"]["highlight"]
+        for key in path[:-1]:
+            block = block[key]
+        block[path[-1]] = bad
+        with pytest.raises(ValueError, match="highlight"):
+            spec.validate(broken)
+    broken = json.loads(json.dumps(cfg))
+    broken["style"]["overlays"][0]["highlight"]["width"] = 0
+    with pytest.raises(ValueError, match=r"overlays\[0\]\.highlight"):
+        spec.validate(broken)

@@ -7,14 +7,14 @@
  * file entry styles the i-th overlay; if the file has FEWER entries than on-screen
  * overlays, the extras get a random colormap; if it has MORE, the surplus is ignored.
  */
-import { overlayStyle, setOverlayStyle, deepMerge } from '../core/config-schema.js?v=tidy-v1';
+import { overlayStyle, setOverlayStyle, deepMerge } from '../core/config-schema.js?v=hl-v1';
 
 const KEY = 'comic.stylePresets.v1';
 // Global style fields a preset carries (everything in config.style EXCEPT the per-overlay
 // `overlays` array, which is captured separately, and nothing layout-related).
 const GLOBAL_KEYS = ['colormap', 'colormapMode', 'threshold', 'positiveOnly', 'gamma', 'margin',
     'cortexSurface', 'voxel', 'glass', 'anatomy', 'outline', 'lighting', 'tilt', 'shadows',
-    'parcellation'];
+    'parcellation', 'highlight'];
 
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const clone = (x) => JSON.parse(JSON.stringify(x));

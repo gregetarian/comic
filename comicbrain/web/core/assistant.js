@@ -10,7 +10,7 @@
  * merge the same way. Only settings and file names go into the prompt: the maps themselves
  * never leave the browser.
  */
-import { DEFAULTS, deepMerge, normalizeConfig } from './config-schema.js?v=tidy-v1';
+import { DEFAULTS, deepMerge, normalizeConfig } from './config-schema.js?v=hl-v1';
 import { VIEWS, VIEW_ORDER } from './views.js?v=fslr-v2';
 
 const isObj = (x) => x != null && typeof x === 'object' && !Array.isArray(x);
@@ -90,6 +90,9 @@ export function assistantPrompt(recipe, { request = '', colormaps = [], views = 
         '- Per map: colormap (a name from the list below); colormapMode "auto" | "sequential" | "diverging"; threshold (hide values whose magnitude is below it; null = the threshold used when the map was loaded, and going lower cannot reveal more); clim [min, max] colour limits (null = automatic); positiveOnly true | false; gamma (colour-scale curve: 1 = linear, the default 0.5 lifts weak values up the scale); hidden true | false; voxel.representation "blocky" (voxel cubes) | "smooth" (smooth blobs) | "surface" (painted on the cortex); voxel.opacity 0..1; voxel.clusterMin (hide clusters smaller than this many voxels); voxel.edges.enabled; voxel.veil.strength 0..1 (fades far blobs toward voxel.veil.color); voxel.colorBy "peak" (default: strongest value along the line of sight through each blob, as in a glass-brain projection) | "surface" (the value under the blob surface, near the threshold at blob edges).',
         `- Brain: style.cortexSurface ${surfaces.length ? surfaces.map((s) => `"${s}"`).join(' | ') : '"pial" | "inflated"'} ("pial" is folded, "inflated" is smooth); style.glass.maxOpacity 0..2 (glass tint; 0 = clear); style.glass.color and style.anatomy.color (set both to recolour the brain); style.margin 0.8..1.1 (smaller packs brains closer); style.tilt.azimuth and style.tilt.elevation (oblique tilt in degrees; both 0 = straight on).`,
         '- Lines: style.outline.enabled; style.outline.width (line thickness in px, 0.3..8); style.outline.threshold 0.001..0.02 (higher = fewer fold lines); style.outline.color; style.outline.anatomyColor (subcortex lines; null = outline.color); style.outline.silhouette.color and .width (outer contour; null = same as the fold lines).',
+        '- Highlight: style.highlight {enabled, threshold (null = the map threshold), color, width px, opacity, '
+            + 'glow {radius mm, color, opacity}} outlines the part of a map on the cortical surface that passes the '
+            + 'threshold, one outline round neighbouring regions, with an optional glow outside it.',
         `- Atlas borders: style.parcellation.enabled, .atlas${atlases.length ? ` (${atlases.map((a) => `"${a}"`).join(', ')})` : ''}, .color, .width, .maskMedialWall.`,
         '- Layout: every panel needs a unique "id", a "view" (from the list below; it sets the camera and what is shown, so change "view" rather than "camera" or "content"), and exactly one of "cell" or "place". layout.mode "grid": layout.grid {rows, cols, rowWeights, colWeights} and per panel cell {row, col} counted from 0, optional rowSpan and colSpan. layout.mode "free": per panel place {x, y, w, h} as fractions 0..1 of layout.canvas (origin top left; z orders overlaps) and optional rotate {yaw, pitch, roll} in degrees. framing.fit "shared" keeps every brain the same size; "auto" fills each panel.',
         '- Output: render.background "#rrggbb"; render.colorbar true | false (show the colour bars); render.colorbarFontSize.',

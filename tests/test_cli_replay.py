@@ -167,3 +167,20 @@ def test_render_timeout_grows_with_the_pixel_count():
     assert render_timeout_ms(1600, 1000, 2) == BASE_TIMEOUT_MS          # the default figure
     assert render_timeout_ms(600, 400, 1) == BASE_TIMEOUT_MS            # never shorter
     assert render_timeout_ms(2400, 1500, 2) == int(2.25 * BASE_TIMEOUT_MS)
+
+
+def test_highlight_flags_fill_the_highlight_block_and_turn_it_on(command):
+    run, _ = command
+    style = run(['--highlight-threshold', '6', '--highlight-color', '#ffffff', '--highlight-w', '7',
+                 '--highlight-alpha', '0.8', '--glow', '9', '--glow-color', '#ffd23f', '--glow-alpha', '0.5'])['style']
+    assert style['highlight'] == {'enabled': True, 'threshold': 6.0, 'color': '#ffffff', 'width': 7.0,
+                                  'opacity': 0.8, 'glow': {'radius': 9.0, 'color': '#ffd23f', 'opacity': 0.5}}
+    assert run(['--highlight'])['style']['highlight'] == {'enabled': True}
+    assert run(['--glow', '6'])['style']['highlight'] == {'enabled': True, 'glow': {'radius': 6.0}}
+    # --no-highlight wins over the flags that would turn it on, and over a saved recipe.
+    assert run(['--no-highlight', '--glow', '6'])['style']['highlight']['enabled'] is False
+    _, spec = command
+    saved = copy.deepcopy(spec)
+    saved['style']['highlight'] = {'enabled': True, 'width': 3}
+    assert run(document=saved)['style']['highlight'] == {'enabled': True, 'width': 3}
+    assert run(['--no-highlight'], document=saved)['style']['highlight'] == {'enabled': False, 'width': 3}

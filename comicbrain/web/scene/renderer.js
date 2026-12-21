@@ -13,16 +13,18 @@ import { normalize, sub } from '../core/units.js?v=ui-v1';
 import { cameraBasis } from '../core/cameras.js?v=ui-v1';
 import { visible } from '../core/visibility.js?v=depth-auto-v3';
 import { resolveColormap, colorizeValues, colorizeCategoricalValues, deriveMaxAbs } from '../core/colormap.js?v=clim-v1';
-import { overlayStyle } from '../core/config-schema.js?v=tidy-v1';
+import { overlayStyle } from '../core/config-schema.js?v=hl-v1';
 import { outlinePlan } from '../core/outline-plan.js?v=depth-auto-v3';
-import { subcortexColors } from '../core/subcortex-colors.js?v=tidy-v1';
+import { subcortexColors } from '../core/subcortex-colors.js?v=hl-v1';
 import { meshLayer, anatomyLayer } from '../core/mesh-meta.js?v=thr-v1';
 import { createAnatomyCap } from './anatomy-cap.js?v=clim-v1';
 import { peakMarchParams } from '../core/peak.js?v=peak-v1';
-import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=crisp-v1';
-import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=tidy-v1';
-import { regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
-import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=crease-v1';
+import { makeGlassMaterial, makeAnatomyMaterial, makeOpaqueAnatomyMaterial, makeVoxelMaterial, makeSurfaceMaterial, makeSharedVoxelUniforms, makeValueAnatomyMaterial } from './materials.js?v=hl-v1';
+import { makeBorderMaterial, makeBorderGeometry, applyLabels } from './parcellation.js?v=hl-v1';
+import { buildAdjacency, regionConstant, ringCandidates, fillCrispCandidates } from '../core/parcel-field.js?v=crisp-v1';
+import { highlightField, highlightStyle } from '../core/highlight-field.js?v=hl-v1';
+import { makeHighlightMaterials, applyHighlightStyle, makeHighlightGeometry, disposeHighlightGeometry } from './highlight.js?v=hl-v1';
+import { OutlinePass, makeThresholdDepthMaterial, makePlainDepthMaterial, makeRegionDepthMaterial, makeHardOccluderDepthMaterial, makeCortexDepthMaterial, DEPTH_CLEAR, CORTEX_LINE_VOXEL_TOL } from './passes.js?v=hl-v1';
 import { sulcalField } from '../core/sulci.js?v=vinfl-v1';
 
 const _clearScratch = new THREE.Color();   // save/restore around a depth-target clear
@@ -399,6 +401,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
     function setParcellation(name, atlas) {
         parcLoaded = atlas ? name : null;
         parcAtlas = atlas || null;
+        highlightEpoch++;                    // the sheets' wall mask and crisp edges change below
         pushMaskUniforms();
         if (!atlas) {
             for (const b of borderMeshes) attachParcels(b, null);
@@ -490,6 +493,83 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         fillCrispCandidates(tm.crisp.cands, tm.crisp.labels, g.attributes.color.array, tm.values,
                             c.map((a) => a.array), g.attributes.aNoData ? g.attributes.aNoData.array : null);
         for (const a of c) a.needsUpdate = true;
+    }
+
+    // --- highlight: an outline, and a glow, around the part of a surface map above threshold ---
+    // One line mesh and one glow mesh per surface sheet, on a geometry that shares the sheet's
+    // positions and index and adds the signed distance to the highlight's boundary
+    // (core/highlight-field.js). The distance is measured on the surface the sheet is drawn on, so
+    // each surface variant a figure shows has its own geometry, made on first use and refilled when
+    // the threshold or the mask changes.
+    const highlightMats = Array.from({ length: N }, (_, i) => makeHighlightMaterials(highlightStyle(config.style, i)));
+    const highlights = surfaceSheets.map((tm) => {
+        const mats = highlightMats[tm.meta.overlay ?? 0] || highlightMats[0];
+        const mk = (mat, order) => {
+            const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+            mesh.renderOrder = order;
+            mesh.layers.set(PARC_LAYER);
+            mesh.frustumCulled = false;      // its positions change with the panel's surface
+            mesh.visible = false;
+            scene.add(mesh);
+            return mesh;
+        };
+        // The glow goes under the parcel borders (render order 3) and the line over them.
+        return { tm, glow: mk(mats.glow, 2.5), line: mk(mats.line, 3.5), byPositions: new Map() };
+    });
+    let highlightEpoch = 0;                  // raised when a sheet's mask or crisp state changes
+
+    /** Point each highlight at the surface its sheet is on in this panel, with a field for the
+     *  current threshold. Run per panel, after applyVisibility and alignSurfaceSheets. */
+    function alignHighlights() {
+        for (const h of highlights) {
+            const oi = h.tm.meta.overlay ?? 0;
+            const hs = highlightStyle(config.style, oi);
+            let entry = null;
+            if (hs.enabled && h.tm.mesh.visible && h.tm.values) {
+                const g = h.tm.mesh.geometry, pos = g.attributes.position;
+                const os = overlayStyle(config, oi, overlays[oi]);
+                const shown = os.threshold ?? overlays[oi].threshold ?? 0;
+                const opts = {
+                    threshold: Math.max(hs.threshold ?? shown, shown),
+                    positiveOnly: !!os.positiveOnly,
+                    noData: g.attributes.aNoData ? g.attributes.aNoData.array : null,
+                    mask: uniforms[oi].uMaskApply.value > 0.5 && g.attributes.aMask ? g.attributes.aMask.array : null,
+                    stepped: !!h.tm.crisp,
+                    maxDist: Math.max(8, hs.glow.radius * 1.15 + 2),
+                };
+                const key = [opts.threshold, opts.positiveOnly, !!opts.mask, opts.stepped, opts.maxDist, highlightEpoch].join('|');
+                entry = h.byPositions.get(pos);
+                if (!entry) h.byPositions.set(pos, entry = { geo: null, key: null, empty: true });
+                if (entry.key !== key) {
+                    entry.key = key;
+                    const adj = g.userData.gbAdj || (g.userData.gbAdj = buildAdjacency(g.index.array, pos.count));
+                    const field = highlightField(h.tm.values, adj, pos.array, opts);
+                    entry.empty = !field;
+                    if (field && !entry.geo) entry.geo = makeHighlightGeometry(pos, g.index, field);
+                    else if (field) { entry.geo.attributes.aHi.copyArray(field); entry.geo.attributes.aHi.needsUpdate = true; }
+                }
+                if (entry.empty) entry = null;
+            }
+            h.line.visible = !!entry && hs.opacity > 0;
+            h.glow.visible = !!entry && hs.glow.radius > 0 && hs.glow.opacity > 0;
+            if (entry) { h.line.geometry = entry.geo; h.glow.geometry = entry.geo; }
+        }
+    }
+
+    /** The subcortical structures the highlight outlines: those of the valued overlay (a parcel
+     *  table with aseg rows) whose value passes the highlight threshold. Null when there are none. */
+    function highlightedStructures() {
+        const oi = subcortexValued.overlay;
+        if (oi < 0 || config.style.overlays?.[oi]?.hidden) return null;
+        const style = highlightStyle(config.style, oi);
+        if (!style.enabled || style.opacity <= 0) return null;
+        const os = overlayStyle(config, oi, overlays[oi]);
+        const shown = os.threshold ?? overlays[oi].threshold ?? 0;
+        const thr = Math.max(style.threshold ?? shown, shown);
+        const structures = new Set();
+        for (const [name, v] of Object.entries(overlays[oi].subcortexValues || {}))
+            if ((os.positiveOnly ? v : Math.abs(v)) >= thr) structures.add(name);
+        return structures.size ? { structures, style } : null;
     }
 
     // Downsampled WORLD vertices for view-relative depth cues. Statistical samples
@@ -972,6 +1052,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         writeSlice(cortexOutline.depthMaterial.uniforms, slice);      // cortex outline + silhouette depth
         writeSlice(anatomyDepthMat.uniforms, slice);                  // subcortex outline + silhouette depth
         writeSlice(borderMat.uniforms, slice);                        // parcel borders follow the cut
+        for (const m of highlightMats) { writeSlice(m.line.uniforms, slice); writeSlice(m.glow.uniforms, slice); }
     }
 
     // Install (or clear) the anatomy cut-cap volume. `vol` is {data,dims,affine} from the baked
@@ -1115,6 +1196,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             if (lazySurfaces.delete(wantSurface)) onMissingSurface?.(wantSurface);
             applyVisibility(def.content);
             alignSurfaceSheets(def.content);   // sheet borrows THIS panel's cortex surface
+            alignHighlights();
             applyPanelSlice(def.slice);     // per-panel cut (resets to OFF when absent)
             // Anatomy cut-cap: on a sliced panel (with slice-anatomy on), paint the T1 cross-section
             // on the exposed cut face; hide it everywhere else (the mesh is shared across panels).
@@ -1183,6 +1265,15 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             glassMat.uniforms.uFrontViewportOrigin.value.set(rect.x * pr, rect.y * pr);
             glassMat.uniforms.uFrontViewportSize.value.set(rect.w * pr, rect.h * pr);
             glassMat.uniforms.uFrontTextureSize.value.set(cortexFrontDepthTarget.width, cortexFrontDepthTarget.height);
+            // The surface maps test against the same field (makeSurfaceMaterial).
+            for (let i = 0; i < N; i++) {
+                const u = uniforms[i];
+                u.uShellDepth.value = cortexFrontDepthTarget.texture;
+                u.uShellApply.value = 1.0;
+                u.uShellOrigin.value.set(rect.x * pr, rect.y * pr);
+                u.uShellSize.value.set(rect.w * pr, rect.h * pr);
+                u.uShellTexSize.value.set(cortexFrontDepthTarget.width, cortexFrontDepthTarget.height);
+            }
 
             // Combined nearest-overlay depth, built ONCE per panel BEFORE the edge passes,
             // then used to occlude BOTH the per-overlay voxel edges and the cortex outline
@@ -1339,6 +1430,40 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                     if (sc) anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h, sc);
                 }
             }
+
+            // Highlighted subcortical structures (a parcel table's aseg rows above the highlight
+            // threshold): one line round the visible part of their union, drawn last. The other
+            // structures are drawn as background (passes.js, makeRegionDepthMaterial), so they hide
+            // what is behind them and get no line. The glow is on the cortical surface only.
+            const hiAnatomy = showsAnatomy ? highlightedStructures() : null;
+            if (hiAnatomy) {
+                const saved = [];
+                let any = false;
+                for (const tm of sceneModel.meshes) {
+                    if (tm.meta.role !== 'anatomy') continue;
+                    const m = tm.mesh, on = hiAnatomy.structures.has(tm.meta.structure);
+                    saved.push([m, m.userData.regionId]);
+                    m.userData.regionId = 1;
+                    m.userData.regionCover = on ? 1 : 0;
+                    if (on && m.visible) any = true;
+                }
+                if (any) {
+                    // The stroke is cut where the cortex is nearer, so it needs this panel's cortex depth.
+                    if (!cortexMarked && !op.splitSilhouettes) cortexOutline.renderDepth(camera);
+                    const au = anatomyOutline.outlineMaterial.uniforms, hs = hiAnatomy.style;
+                    setPassColor(anatomyOutline, hs.color);
+                    au.uLineWidth.value = hs.width * outlineSaveScale;
+                    au.uOpacity.value = hs.opacity;
+                    au.uThreshold.value = op.threshold;
+                    au.uClipApply.value = 1.0;
+                    au.uOverVoxelAlpha.value = 0.0;
+                    au.uBgMode.value = 2.0;
+                    const sc = anatomyScissor(camera, rect, au.uLineWidth.value);
+                    if (sc) anatomyOutline.update(camera, rect.x, rect.y, rect.w, rect.h, sc);
+                    au.uOpacity.value = 1.0;
+                }
+                for (const [m, id] of saved) { m.userData.regionId = id; delete m.userData.regionCover; }
+            }
         }
     }
 
@@ -1406,6 +1531,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         borderMat.uniforms.uOpacity.value = parc.opacity ?? 1.0;
         for (let i = 0; i < N; i++) {
             const os = overlayStyle(config, i, overlays[i]), u = uniforms[i];
+            applyHighlightStyle(highlightMats[i], highlightStyle(s, i));   // also the post-save restore
             u.uGlintAmt.value = os.specular;
             u.uGlintPow.value = Math.max(1, os.shininess);
             u.uVeilStrength.value = os.veil.strength;
@@ -1510,7 +1636,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         outlineSaveScale *= f;   // cortex outline width is recomputed per-panel from this each frame
         for (const ep of edgePasses) ep.outlineMaterial.uniforms.uLineWidth.value *= f;
         borderMat.uniforms.uHalfWidth.value *= f;
-
+        for (const m of highlightMats) m.line.uniforms.uHalfWidth.value *= f;
     }
 
     // Free this engine's GPU resources so it can be rebuilt in-place when the
@@ -1530,6 +1656,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
         // meshes' attributes, which outlive the engine.
         for (const b of borderMeshes) { b.geo.deleteAttribute('position'); b.geo.setIndex(null); b.geo.dispose(); }
         for (const tm of surfaceSheets) clearCrisp(tm);   // they held this engine's aSigned
+        for (const m of highlightMats) { m.line.dispose(); m.glow.dispose(); }
+        for (const h of highlights)
+            for (const e of h.byPositions.values()) if (e.geo) disposeHighlightGeometry(e.geo);
         for (const ep of edgePasses) ep.dispose();
         clipTarget.dispose();
         edgeClipTarget?.dispose();

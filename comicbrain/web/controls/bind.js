@@ -9,9 +9,9 @@
  *    Pyodide pipeline and rebuilds the engine in-place) instead of POSTing + reloading.
  */
 import { resolveColormap } from '../core/colormap.js?v=clim-v1';
-import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=tidy-v1';
+import { overlayStyle, setOverlayStyle } from '../core/config-schema.js?v=hl-v1';
 import { createCmapPicker } from './cmap-picker.js?v=shape-v1';
-import { PRESET_LABELS } from '../core/presets.js?v=sim-v1';
+import { PRESET_LABELS } from '../core/presets.js?v=hl-v1';
 import { loadSavedLayouts, saveLayout, deleteLayout } from './layout-presets.js?v=depth-auto-v3';
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +77,13 @@ const TIPS = {
     'c-parc-mask': "Hide surface vertices the atlas calls non-cortex (the medial wall), so a map carrying values there doesn't paint it. Needs an atlas loaded.",
     'c-parc-color': 'Colour of the parcel boundary lines.',
     'c-parc-width': 'Parcel boundary thickness, in screen pixels (constant at any zoom).',
+    'c-hl': 'Outline the part of a map drawn on the cortical surface whose values pass the threshold. Neighbouring regions above threshold share one outline; subcortical structures in a parcel table are outlined too.',
+    'c-hl-thr': "Outline only values at or beyond this. Empty: the map's own threshold.",
+    'c-hl-color': 'Colour of the highlight line.',
+    'c-hl-width': 'Highlight line thickness, in screen pixels (constant at any zoom).',
+    'c-hl-glow': 'Glow outside the highlight line: how many millimetres of cortical surface it fades over. 0 = no glow.',
+    'c-hl-glow-color': 'Colour of the glow.',
+    'c-hl-glow-alpha': 'Glow opacity at the line.',
 };
 
 function bindRange(el, value, oninput, { min, max, step } = {}, tip, propagate) {
@@ -524,6 +531,28 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
     toggle('c-parc-mask', p().maskMedialWall, (on) => { p().maskMedialWall = on; onParcellation?.({ mask: true }); });
     const atlasSel = $('c-parc-atlas');
     if (atlasSel) atlasSel.addEventListener('change', () => onParcellation?.({ atlas: atlasSel.value }));
+
+    // --- highlight --------------------------------------------------------------------
+    // Pure style: the engine reads style.highlight on every frame and refills the outline's
+    // field when the threshold changes.
+    const h = () => (s.highlight ||= { enabled: false, threshold: null, color: '#000000', width: 5, opacity: 1 });
+    const hg = () => (h().glow ||= { radius: 0, color: null, opacity: 0.6 });
+    toggle('c-hl', h().enabled, (on) => { h().enabled = on; apply(); });
+    color('c-hl-color', h().color ?? '#000000', (hex) => { h().color = hex; apply(); });
+    slider('c-hl-width', h().width ?? 5, (v) => { h().width = v; apply(); }, { min: 1, max: 20, step: 0.5 });
+    slider('c-hl-glow', hg().radius ?? 0, (v) => { hg().radius = v; apply(); }, { min: 0, max: 25, step: 0.5 });
+    color('c-hl-glow-color', hg().color ?? h().color ?? '#000000', (hex) => { hg().color = hex; apply(); });
+    slider('c-hl-glow-alpha', hg().opacity ?? 0.6, (v) => { hg().opacity = v; apply(); }, { min: 0, max: 1, step: 0.05 });
+    const hlThr = $('c-hl-thr');
+    if (hlThr) {
+        hlThr.value = h().threshold ?? '';
+        hlThr.title = TIPS['c-hl-thr'];
+        hlThr.addEventListener('input', () => {
+            const v = parseFloat(hlThr.value);
+            h().threshold = Number.isFinite(v) ? v : null;
+            apply();
+        });
+    }
 
     const up = $('c-upload');
     if (up) up.addEventListener('change', (e) => {

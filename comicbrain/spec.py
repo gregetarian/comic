@@ -35,6 +35,32 @@ def _width_ok(w):
     return w is None or (isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0)
 
 
+def _alpha_ok(a):
+    return a is None or (isinstance(a, (int, float)) and not isinstance(a, bool) and 0 <= a <= 1)
+
+
+def _check_highlight(h, path, errs):
+    """A highlight block (style.highlight, or an overlay's own), mirroring highlightOk in
+    config-schema.js."""
+    if not h:
+        return
+    glow = h.get("glow") or {}
+    for name, value in ((f"{path}.color", h.get("color")), (f"{path}.glow.color", glow.get("color"))):
+        if not _color_ok(value):
+            errs.append(f"{name} must be null or a #rgb/#rrggbb colour, got {value!r}")
+    if not _width_ok(h.get("width")):
+        errs.append(f"{path}.width must be a positive number, got {h.get('width')!r}")
+    for name, value in ((f"{path}.opacity", h.get("opacity")), (f"{path}.glow.opacity", glow.get("opacity"))):
+        if not _alpha_ok(value):
+            errs.append(f"{name} must be 0..1, got {value!r}")
+    t = h.get("threshold")
+    if t is not None and (isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t)):
+        errs.append(f"{path}.threshold must be null or a number, got {t!r}")
+    r = glow.get("radius")
+    if r is not None and (isinstance(r, bool) or not isinstance(r, (int, float)) or not math.isfinite(r) or r < 0):
+        errs.append(f"{path}.glow.radius must be a number of millimetres, 0 or more, got {r!r}")
+
+
 def validate(spec):
     """Raise ValueError on any invariant violation. `spec` is a full config
     ({layout, style?, template?, render?}) or a bare layout ({panels:[...]}).
@@ -101,9 +127,11 @@ def validate(spec):
         op = parc.get("opacity")
         if op is not None and not (isinstance(op, (int, float)) and 0 <= op <= 1):
             errs.append(f"style.parcellation.opacity must be 0..1, got {op!r}")
+    _check_highlight(style.get("highlight"), "style.highlight", errs)
     for i, o in enumerate(style.get("overlays") or []):
         if not o:
             continue
+        _check_highlight(o.get("highlight"), f"style.overlays[{i}].highlight", errs)
         if not _clim_ok(o.get("clim")):
             errs.append(f"style.overlays[{i}].clim invalid (null | number | [vmin<vmax])")
         orep = (o.get("voxel") or {}).get("representation")

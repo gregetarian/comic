@@ -70,6 +70,10 @@ comicbrain render --parcel-values values.csv --parcel-atlas schaefer400_7 -o par
 # Atlas borders over a volume map
 comicbrain render zstat1.nii.gz --threshold 3.1 --voxels surface --borders schaefer200_7 -o borders.png
 
+# Outline the regions at or beyond a value (one line round neighbouring regions), with a glow
+comicbrain render --parcel-values values.csv --parcel-atlas schaefer400_7 \
+    --highlight-threshold 0.5 --highlight-w 6 --glow 8 --glow-color '#ffd23f' -o highlighted.png
+
 # A turntable GIF (needs imageio); the frames are also kept as spin_000.png, spin_001.png, ...
 comicbrain render zstat1.nii.gz --threshold 3.1 --grid 1x1 --views left_lateral \
     --orbit 360 --frames 36 --gif -o spin.gif
