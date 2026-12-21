@@ -34,13 +34,19 @@ Export the brain image with **Save brain**, its separate legends with **Save bar
 turntable with **GIF**. **Copy CLI** downloads a reusable `figure.json` and copies matching
 terminal and Python commands.
 
-The viewer, commands and Python calls share one default look: a whiter, more solid glass
-cortex and fine lines, with **cortex α** 1.17, **line w** 1, **edge thr** 0.02 and
-**outline w** 1.7. On the command line these are `--cortex-alpha`, `--line-w`, `--edge-thr`
-and `--silhouette-w`; in a style they are `glass.maxOpacity`, `outline.width`,
-`outline.threshold` and `outline.silhouette.width`. A line width set without a contour width,
-such as `--line-w 3` on its own, draws the outer contour at that width too. A `figure.json`
-saved with **Copy CLI** stores every setting, so it renders as the viewer showed it.
+The viewer, commands and Python calls share one default look: a nearly clear glass cortex
+whose anatomy is carried by the lines, with **cortex α** 0.09, **line w** 3.5 and **edge thr**
+0.018. On the command line these are `--cortex-alpha`, `--line-w` and `--edge-thr`; in a style
+they are `glass.maxOpacity`, `outline.width` and `outline.threshold`. The outer contour takes the
+fold lines' width unless `--silhouette-w` (`outline.silhouette.width`) sets its own. A
+`figure.json` saved with **Copy CLI** stores every setting, so it renders as the viewer showed it.
+
+Fold lines are tapered by default (**line style**, `--line-style`, `outline.stroke`). Each line
+is graded by its fold: a deep fold, where a gyrus hides the sulcus behind it, gets the full line
+width, a shallow fold gets a thinner line, and a line thins to a point where its fold runs out.
+The edge threshold sets how shallow a fold may be, so lowering it adds folds and thickens the
+lines already drawn. `--line-style uniform` draws every fold as a round stroke of the full width.
+Lines on the very inflated surface are always uniform.
 
 ## Supported data and atlases
 

@@ -520,21 +520,28 @@ export function makeSurfaceMaterial(style = {}, shared) {
              // unpainted (no base colour, values below threshold) nothing in the depth buffer
              // hides the folds behind, and a fold wall on the far side of the hemisphere that
              // happens to face the camera used to show through as a sliver of colour. The glass
-             // cortex drops its own hidden folds against the same depth field (glassFrag). The
-             // farthest covered sample of a one-texel cross, plus some of the depth this fragment
+             // cortex drops its own hidden folds against the same depth field (glassFrag). A map
+             // with a base colour paints the whole surface, so the depth buffer already hides
+             // what lies behind it, and the test is left out. The
+             // farthest covered sample around the pixel, plus some of the depth this fragment
              // spans, keeps a steep visible face whole. That allowance is capped, because a far
              // wall seen edge-on spans tens of millimetres in one pixel.
              float gbViewZSpan = fwidth(vViewZ);
-             if (uShellApply > 0.5) {
+             if (uShellApply > 0.5 && uBaseApply < 0.5) {
                  vec2 gbSuv = clamp((gl_FragCoord.xy - uShellOrigin) / max(uShellSize, vec2(1.0)), vec2(0.0), vec2(1.0));
                  vec2 gbSdt = 1.0 / max(uShellTexSize, vec2(1.0));
                  vec4 gbS = texture2D(uShellDepth, gbSuv);
                  if (gbS.g > 0.5) {
                      float gbShellZ = gbS.r * 500.0;
-                     vec4 gbQ = texture2D(uShellDepth, clamp(gbSuv + vec2(gbSdt.x, 0.0), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
-                     gbQ = texture2D(uShellDepth, clamp(gbSuv - vec2(gbSdt.x, 0.0), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
-                     gbQ = texture2D(uShellDepth, clamp(gbSuv + vec2(0.0, gbSdt.y), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
-                     gbQ = texture2D(uShellDepth, clamp(gbSuv - vec2(0.0, gbSdt.y), vec2(0.0), vec2(1.0))); if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
+                     // The farthest covered sample of the 3x3 around this pixel. A multisampled
+                     // pixel on a fold's edge is shaded for the surface behind the fold too, while
+                     // the depth field holds one surface per pixel, so the neighbours speak for
+                     // the samples that see past the edge.
+                     for (int gbJ = -1; gbJ <= 1; gbJ++) for (int gbI = -1; gbI <= 1; gbI++) {
+                         if (gbI == 0 && gbJ == 0) continue;
+                         vec4 gbQ = texture2D(uShellDepth, clamp(gbSuv + vec2(float(gbI), float(gbJ)) * gbSdt, vec2(0.0), vec2(1.0)));
+                         if (gbQ.g > 0.5) gbShellZ = max(gbShellZ, gbQ.r * 500.0);
+                     }
                      if (vViewZ > gbShellZ + 1.5 + min(2.0 * gbViewZSpan, 2.0)) discard;
                  }
              }

@@ -350,17 +350,9 @@ def _render_config(layout, style, *, cmap, width, height, scale, background, col
     # like a fresh viewer. Its panels use margin 1.04 over the global 0.95; use that as the CLI
     # fallback so whole brains stay inside the frame, while an explicit --margin still wins.
     # A cross-source test (test_replay_contract.py) guards this small mirrored preset fragment.
-    cli_style = {"cortexSurface": "pial", "margin": 1.04, "glass": {"maxOpacity": 1.17},
-                 "outline": {"width": 1, "threshold": 0.02, "silhouette": {"width": 1.7}}}
+    cli_style = {"cortexSurface": "pial", "margin": 1.04, "glass": {"maxOpacity": 0.09},
+                 "outline": {"width": 3.5, "threshold": 0.018}}
     merged_style = _deep_merge(cli_style, style or {})
-    # The 1.7 px outer contour belongs with the default 1 px fold lines. A style that sets its own
-    # line width but no contour width (--line-w alone) draws the contour at that width, as the
-    # fold lines' own contour, so a thicker line never sits inside a thinner outline.
-    own = (style or {}).get("outline")
-    if isinstance(own, dict) and "width" in own and "width" not in (own.get("silhouette") or {}):
-        outline = merged_style["outline"]
-        if isinstance(outline.get("silhouette"), dict):
-            outline["silhouette"] = {**outline["silhouette"], "width": None}
     merged_style["colormap"] = cmap
     check_colormaps(merged_style)
     cb_w = round(width * 0.22)   # colorbar scaled to the figure

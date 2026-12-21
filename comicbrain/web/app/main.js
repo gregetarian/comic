@@ -1074,8 +1074,10 @@ function syncGlobalControls() {
     };
     setSelect('c-voxel-line-mode', s.outline.voxelLineMode || 'alpha');
     setSelect('c-outline-sulci', s.outline.sulci || 'landmarks');
+    setSelect('c-outline-stroke', s.outline.stroke || 'tapered');
     setSelect('c-shell', s.cortexSurface || 'pial');
     { const w = document.getElementById('c-sulci-wrap'); if (w) w.style.display = s.cortexSurface === 'veryinflated' ? '' : 'none'; }
+    { const w = document.getElementById('c-stroke-wrap'); if (w) w.style.display = s.cortexSurface === 'veryinflated' ? 'none' : ''; }
     setSelect('c-parc-atlas', s.parcellation?.atlas);
     setSelect('c-cut-interp', s.cutOverlay?.interpolation || 'linear');
     const slab = document.getElementById('c-cut-slab');

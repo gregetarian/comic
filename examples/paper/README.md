@@ -22,9 +22,9 @@ The script:
    headless Chromium, with labels in Computer Modern (`examples/fonts`) and legends drawn from the
    same lookup tables and gamma as the renders.
 
-The recipes and the Figure 2B commands set the published line style: 3.5 px fold lines at an edge
-threshold of 0.018, with the outer contour as wide as the fold lines. It was the command line's
-default when the figures were made; Comicbrain now draws finer lines by default.
+The recipes and the Figure 2B commands set the published line style: uniform 3.5 px fold lines at
+an edge threshold of 0.018, with the outer contour as wide as the fold lines. It was the command
+line's default when the figures were made; Comicbrain now tapers its fold lines by default.
 
 `--work` keeps the renders, so a second run only lays out the plates again (delete them after
 updating Comicbrain, so that they are rendered anew). `--only 1`, `--only 2`, `--only 3` or

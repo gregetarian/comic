@@ -95,7 +95,7 @@ def _override_recipe_style(style, args, supplied, n):
         'directional': 'lighting.directional', 'ambient': 'lighting.ambient',
         'cortex_alpha': 'glass.maxOpacity', 'edge_thr': 'outline.threshold', 'line_w': 'outline.width',
         'lines_over_voxels': 'outline.overVoxels', 'over_voxel_opacity': 'outline.overVoxelOpacity',
-        'sulci': 'outline.sulci',
+        'sulci': 'outline.sulci', 'line_style': 'outline.stroke',
         'voxel_edge_w': 'voxel.edges.width', 'voxel_alpha': 'voxel.opacity',
         'voxel_edge_alpha': 'voxel.edges.opacity', 'line_color': 'outline.color',
         'anat_line_color': 'outline.anatomyColor', 'voxel_edge_color': 'voxel.edges.color',
@@ -343,13 +343,18 @@ def build_parser():
     r.add_argument('--cortex-alpha', type=float, default=None,
                    help='glass cortex opacity, 0 (clear) to 2. Above 1 the cortex is opaque where it '
                         'turns away from the viewer, and the excess over 1 sets its opacity where it '
-                        'faces the viewer (default 1.17)')
+                        'faces the viewer (default 0.09)')
     r.add_argument('--edge-thr', type=float, default=None,
-                   help='fold-line threshold, 0.001 to 0.02; higher draws fewer fold lines (default 0.02)')
+                   help='fold-line threshold, 0.001 to 0.02; higher draws fewer and thinner fold lines '
+                        '(default 0.018)')
+    r.add_argument('--line-style', choices=['tapered', 'uniform'], default=None,
+                   help="how fold lines are inked: 'tapered' (default) grades each line by the depth of "
+                        "its fold and thins it to a point where the fold runs out; 'uniform' draws every "
+                        "fold as a round stroke of the full width")
     r.add_argument('--line-w', type=float, default=None,
                    help='thickness of the fold lines in output pixels, the same in every panel and '
-                        'direction (default 1). Given without --silhouette-w, it also sets the '
-                        'outer contour')
+                        'direction; tapered lines are at most this thick (default 3.5). Given '
+                        'without --silhouette-w, it also sets the outer contour')
     r.add_argument('--voxel-edge-w', type=float, default=None,
                    help='thickness of the voxel/blob edge lines in output pixels (default 1.9)')
     r.add_argument('--voxel-alpha', type=float, default=None,
@@ -380,8 +385,8 @@ def build_parser():
                         'the fold lines can be lightened while the outline stays dark. --no-outline '
                         'removes the fold lines and keeps the contour')
     r.add_argument('--silhouette-w', type=float, default=None,
-                   help='thickness of the outer contour, independent of the fold-line width (default '
-                        '1.7, or the --line-w width when only that is given)')
+                   help='thickness of the outer contour, independent of the fold-line width (default: '
+                        'the --line-w width)')
     r.add_argument('--borders', default=None, metavar='ATLAS',
                    help='draw parcellation boundary lines on the cortical surface, e.g. '
                         'schaefer400_7 or dk68. `comicbrain parcels list` shows what is baked')

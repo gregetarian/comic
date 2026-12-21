@@ -104,9 +104,14 @@ export const DEFAULTS = {
         // sulci: which sulci a very inflated shell draws, as lines along their deepest points (it has
         // no folds left). 'landmarks' keeps the central sulcus and the lateral (Sylvian) fissure;
         // 'all' draws every sulcus. Other shells ignore it.
+        // stroke: how the cortex fold lines are inked. 'tapered' grades each line by its fold: a
+        // deep fold gets the full width, a shallow one a thinner line, and a line thins to a point
+        // where its fold runs out; the threshold sets how shallow a fold may be. 'uniform' draws
+        // every fold as a round stroke of the full width and strength. A very inflated shell's
+        // lines are always uniform. See passes.js (taperFrag, "Stroked outlines").
         outline: { enabled: true, color: '#000000', width: 7.0, threshold: 0.018, anatomyWidthMul: 1.0,
             overVoxels: true, overVoxelOpacity: 0.0, voxelLineMode: 'alpha', anatomyColor: null,
-            sulci: 'landmarks', silhouette: { enabled: true, color: null, width: null } },
+            stroke: 'tapered', sulci: 'landmarks', silhouette: { enabled: true, color: null, width: null } },
         // Parcellation boundary lines (atlas borders drawn on the cortical surface). `atlas` names a
         // baked/fetched per-vertex label set; width is in device px and is constant at any zoom.
         // The contour is always smoothed by a fixed amount — see scene/parcellation.js for why that
@@ -280,6 +285,7 @@ export function validateConfig(cfg) {
     if (!colorOk(cfg.style?.outline?.silhouette?.color)) errors.push('style.outline.silhouette.color must be null or a #rgb/#rrggbb colour');
     if (!['alpha', 'depth'].includes(cfg.style?.outline?.voxelLineMode ?? 'alpha')) errors.push('style.outline.voxelLineMode must be alpha or depth');
     if (!['landmarks', 'all'].includes(cfg.style?.outline?.sulci ?? 'landmarks')) errors.push('style.outline.sulci must be landmarks or all');
+    if (!['tapered', 'uniform'].includes(cfg.style?.outline?.stroke ?? 'tapered')) errors.push('style.outline.stroke must be tapered or uniform');
     if (!widthOk(cfg.style?.outline?.silhouette?.width)) errors.push('style.outline.silhouette.width must be null or a positive number');
     if (!parcOk(cfg.style?.parcellation)) errors.push('style.parcellation needs a #rgb/#rrggbb color, width > 0, and opacity 0..1');
     if (!highlightOk(cfg.style?.highlight)) errors.push(`style.highlight ${HIGHLIGHT_RULE}`);

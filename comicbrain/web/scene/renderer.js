@@ -1349,6 +1349,11 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
             // Whether this panel's cortex marks are made (by the fold or the hidden-edge pass), so a
             // later cortex pass can stroke them again (restroke) without remaking them.
             let cortexMarked = false;
+            // Tapered fold lines (passes.js, taperFrag) are the default on a folded or inflated
+            // shell. A very inflated shell has no depth steps to grade a line by: its lines follow
+            // the sulcal field, and are always stroked from marks.
+            const tapered = (config.style.outline.stroke ?? 'tapered') !== 'uniform' && wantSurface !== 'veryinflated';
+            let cortexDepthDrawn = false;      // the cortex depth target holds this panel
             // Fold/depth lines. When a separately styled silhouette follows, these passes omit
             // background-touching edges so the contour is not drawn twice.
             if (op.folds) {
@@ -1360,8 +1365,9 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uBlankApply.value = sheetShown ? 1.0 : 0.0;
                 ou.uOverVoxelAlpha.value = overVoxelAlpha;
                 ou.uBgMode.value = op.foldBgMode;
-                cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
-                cortexMarked = true;
+                if (tapered) cortexOutline.updateTapered(camera, rect.x, rect.y, rect.w, rect.h);
+                else { cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h); cortexMarked = true; }
+                cortexDepthDrawn = true;
 
                 if (showsAnatomy) {
                     const au = anatomyOutline.outlineMaterial.uniforms;
@@ -1397,7 +1403,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uBgMode.value = 3.0;
                 if (cortexMarked) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
                 else cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
-                cortexMarked = true;
+                cortexMarked = true; cortexDepthDrawn = true;
                 ou.uOpacity.value = 1.0;
             }
 
@@ -1415,8 +1421,10 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 ou.uBgMode.value = 2.0;
                 // The silhouette stroke reads only the silhouette marks (B and A), which no pass after
                 // the mark pass changes and no line width sets, so the marks above serve it as made.
-                if (cortexMarked) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
+                if (tapered) cortexOutline.updateTapered(camera, rect.x, rect.y, rect.w, rect.h, !cortexDepthDrawn);
+                else if (cortexMarked) cortexOutline.restroke(rect.x, rect.y, rect.w, rect.h);
                 else cortexOutline.update(camera, rect.x, rect.y, rect.w, rect.h);
+                cortexDepthDrawn = true;
 
                 if (showsAnatomy) {
                     const au = anatomyOutline.outlineMaterial.uniforms;
@@ -1449,7 +1457,7 @@ export function createEngine({ renderer, width, height, sceneModel, colormaps, c
                 }
                 if (any) {
                     // The stroke is cut where the cortex is nearer, so it needs this panel's cortex depth.
-                    if (!cortexMarked && !op.splitSilhouettes) cortexOutline.renderDepth(camera);
+                    if (!cortexDepthDrawn) cortexOutline.renderDepth(camera);
                     const au = anatomyOutline.outlineMaterial.uniforms, hs = hiAnatomy.style;
                     setPassColor(anatomyOutline, hs.color);
                     au.uLineWidth.value = hs.width * outlineSaveScale;

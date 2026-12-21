@@ -72,8 +72,9 @@ def test_an_opaque_overlay_keeps_its_outline_inside_a_translucent_one(session, t
     def strict(edges):
         return {"voxel": {"edges": {"enabled": edges, "mode": "outer", "color": "#000000", "width": 3}}}
     lenient = {"voxel": {"opacity": 0.4}}
-    # A faint glass cortex (0.09): the default 1.17 veils the blob in white where the cortex faces
-    # the viewer, so the strict copy no longer shows the deep red that finds it below.
+    # A faint glass cortex (0.09, the default, set here so the test does not depend on it): a cortex
+    # above 1 veils the blob in white where the cortex faces the viewer, so the strict copy would
+    # no longer show the deep red that finds it below.
     faint = {"maxOpacity": 0.09}
     lined = _render(session, tmp_path, "lined", [strict(True), lenient], [STRICT, LENIENT], faint)
     plain = _render(session, tmp_path, "plain", [strict(False), lenient], [STRICT, LENIENT], faint)

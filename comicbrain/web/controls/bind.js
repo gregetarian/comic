@@ -65,6 +65,7 @@ const TIPS = {
     'c-outline-thresh': 'Surface-line density: higher hides shallower folds (fewer lines).',
     'c-outline-width': 'Thickness of the cortical fold lines, in output pixels.',
     'c-outline-overvox': 'Cortex-line strength where a statistical blob lies in front of the line; a blob behind the cortex never hides its lines. This affects alpha-mix line order only: 0 hides the buried cortex line, 1 draws it fully, and intermediate values blend it with the blob. True-depth line order ignores this slider and gives the pixel to the nearer surface.',
+    'c-outline-stroke': 'How the cortex fold lines are inked. Tapered grades each line by the depth of its fold: deep folds get the full line width, shallow folds a thinner line, and a line thins to a point where its fold runs out. Uniform draws every fold as a round stroke of the full width.',
     'c-outline-sulci': 'Which sulci the very inflated surface draws as lines, along their deepest points. Landmarks keeps the central sulcus and the lateral (Sylvian) fissure; all draws every sulcus. Shown only for the very inflated shape.',
     'c-voxel-line-mode': 'Controls line ownership only; it does not hide blob fills. In both modes a cortex line is drawn over a blob behind it. Alpha mix uses the vox α slider where a blob lies in front of a cortex line. True depth gives each pixel to the line of the nearer surface, so a blob edge behind the cortex is hidden too.',
     'c-directional': 'Directional (headlight) intensity, global.',
@@ -460,7 +461,10 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
     if (lay) setupLayoutPicker(lay, config, preset, onPreset);
 
     const shell = $('c-shell');
-    const showSulci = () => { const w = $('c-sulci-wrap'); if (w) w.style.display = s.cortexSurface === 'veryinflated' ? '' : 'none'; };
+    const showSulci = () => {
+        const w = $('c-sulci-wrap'); if (w) w.style.display = s.cortexSurface === 'veryinflated' ? '' : 'none';
+        const t = $('c-stroke-wrap'); if (t) t.style.display = s.cortexSurface === 'veryinflated' ? 'none' : '';
+    };
     if (shell) {
         shell.value = s.cortexSurface || 'pial';
         infoIcon(shell, TIPS['c-shell']);
@@ -484,6 +488,15 @@ export function bindGlobalControls({ config, colormaps, getEngine, preset, onUpl
         infoIcon(lineMode, TIPS['c-voxel-line-mode']);
         lineMode.addEventListener('change', () => {
             s.outline.voxelLineMode = lineMode.value;
+            apply();
+        });
+    }
+    const stroke = $('c-outline-stroke');
+    if (stroke) {
+        stroke.value = s.outline.stroke || 'tapered';
+        infoIcon(stroke, TIPS['c-outline-stroke']);
+        stroke.addEventListener('change', () => {
+            s.outline.stroke = stroke.value;
             apply();
         });
     }

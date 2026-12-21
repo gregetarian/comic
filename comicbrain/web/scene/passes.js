@@ -291,6 +291,33 @@ void main(){
     gl_FragColor = vec4(col, s*uOpacity);
 }`;
 
+// ── Tapered fold lines (the cortex, style.outline.stroke 'tapered', the default) ────────────────
+//
+// The four-tap test above, run on the cortex's depth: a pixel is inked where the depth changes by
+// more than uThreshold between taps half a line width either side of it. The ink is therefore as
+// wide as the stretch over which the taps straddle enough of a depth change. A deep fold, where a
+// gyrus hides the sulcus behind it by many millimetres, clears the threshold wherever a tap reaches
+// across the step and gets the full line width. A shallow fold clears it only close to the step,
+// or only where the surface also slopes steeply beside it, and gets a thinner line. Along a sulcus
+// the step shrinks towards the end, so the line thins to a point there. A lower threshold lets
+// shallower folds in and thickens the lines already drawn; a higher one thins them out from their
+// ends. The round strokes below give every fold the same width and strength instead, and need a
+// second rule for which folds to draw.
+//
+// A fold inside a blank patch of an overlay sheet (no data, the medial wall) is not drawn, as in
+// FOLD_BLANK: every tap must show the blank sheet on this surface.
+const taperFrag = outlineFrag.replace('uniform sampler2D uClipDepth;', 'uniform sampler2D uClipDepth; uniform float uBlankApply;')
+    .replace('    vec3 col = uColor;', `    if (uBlankApply > 0.5 && s > 0.0) {
+        bool blank = true;
+        vec4 q = texture2D(uClipDepth, vUv);     if (C.g < 0.5 || q.g < 0.5 || q.b < 1.5 || abs(q.r - c) > 0.002) blank = false;
+        q = texture2D(uClipDepth, vUv - t0);     if (L.g < 0.5 || q.g < 0.5 || q.b < 1.5 || abs(q.r - l) > 0.002) blank = false;
+        q = texture2D(uClipDepth, vUv + t0);     if (R.g < 0.5 || q.g < 0.5 || q.b < 1.5 || abs(q.r - r) > 0.002) blank = false;
+        q = texture2D(uClipDepth, vUv + t1);     if (U.g < 0.5 || q.g < 0.5 || q.b < 1.5 || abs(q.r - u) > 0.002) blank = false;
+        q = texture2D(uClipDepth, vUv - t1);     if (D.g < 0.5 || q.g < 0.5 || q.b < 1.5 || abs(q.r - d) > 0.002) blank = false;
+        if (blank) s = 0.0;
+    }
+    vec3 col = uColor;`);
+
 // ── Stroked outlines: the cortex lines (folds) and the subcortex lines (region borders) ──────────
 //
 // Screen-space passes per panel. The MARK pass (marksFrag) finds the boundary points beside each
@@ -865,16 +892,17 @@ export function makeThresholdDepthMaterial(sharedUniforms) {
                     // ...and it paints the visible face of the cortex only (its uShell test). This
                     // pass fills a whole target with the panel's camera, so the panel position comes
                     // from the clip-space position.
-                    if (uShellApply > 0.5) {
+                    if (uShellApply > 0.5 && uBaseApply < 0.5) {
                         vec2 suv = clamp(vClip.xy / vClip.w * 0.5 + 0.5, vec2(0.0), vec2(1.0));
                         vec2 sdt = 1.0 / max(uShellTexSize, vec2(1.0));
                         vec4 sh = texture2D(uShellDepth, suv);
                         if (sh.g > 0.5) {
                             float shellZ = sh.r * 500.0;
-                            vec4 q = texture2D(uShellDepth, clamp(suv + vec2(sdt.x, 0.0), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
-                            q = texture2D(uShellDepth, clamp(suv - vec2(sdt.x, 0.0), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
-                            q = texture2D(uShellDepth, clamp(suv + vec2(0.0, sdt.y), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
-                            q = texture2D(uShellDepth, clamp(suv - vec2(0.0, sdt.y), vec2(0.0), vec2(1.0))); if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
+                            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+                                if (i == 0 && j == 0) continue;
+                                vec4 q = texture2D(uShellDepth, clamp(suv + vec2(float(i), float(j)) * sdt, vec2(0.0), vec2(1.0)));
+                                if (q.g > 0.5) shellZ = max(shellZ, q.r * 500.0);
+                            }
                             if (vDepth > shellZ + 1.5 + min(2.0 * depthSpan, 2.0)) discard;
                         }
                     }
@@ -1031,6 +1059,17 @@ export class OutlinePass {
             this.tilesScene.add(new THREE.Mesh(this.quad.geometry, this.tilesMaterial));
             u.tTiles.value = this.tilesTarget.texture;
         }
+        if (this.marks === 'fold') {
+            // The tapered fold lines (taperFrag), drawn from the same depth target with the same
+            // uniforms as the strokes.
+            this.taperMaterial = new THREE.ShaderMaterial({
+                vertexShader: screenQuadVert, fragmentShader: taperFrag,
+                transparent: true, depthTest: false, depthWrite: false,
+                uniforms: this.outlineMaterial.uniforms,
+            });
+            this.taperScene = new THREE.Scene();
+            this.taperScene.add(new THREE.Mesh(this.quad.geometry, this.taperMaterial));
+        }
     }
 
     setSize(width, height) {
@@ -1077,6 +1116,20 @@ export class OutlinePass {
         else r.setScissor(x, y, w, h);
         r.setScissorTest(true);
         r.render(this.quadScene, this.quadCamera);
+    }
+
+    /** The tapered fold lines for one viewport (taperFrag; same units as update()), with the
+     *  uniforms as they are now. `depth` false reuses the depth field the last call rendered for
+     *  the same panel. */
+    updateTapered(camera, x, y, w, h, depth = true) {
+        const r = this.renderer;
+        if (depth) this.renderDepth(camera);
+        const pr = r.getPixelRatio();
+        this.outlineMaterial.uniforms.uPanelPx.value.set(w * pr, h * pr);
+        r.setViewport(x, y, w, h);
+        r.setScissor(x, y, w, h);
+        r.setScissorTest(true);
+        r.render(this.taperScene, this.quadCamera);
     }
 
     /** Draw the strokes again from the marks the last update() made for the same panel (same
@@ -1149,6 +1202,7 @@ export class OutlinePass {
         this.depthTarget.dispose();
         this.depthMaterial.dispose();
         this.outlineMaterial.dispose();
+        this.taperMaterial?.dispose();
         this.quad.geometry.dispose();
         if (this.marksTarget) {
             this.marksTarget.dispose(); this.prunedTarget.dispose();

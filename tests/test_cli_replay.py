@@ -169,6 +169,18 @@ def test_render_timeout_grows_with_the_pixel_count():
     assert render_timeout_ms(2400, 1500, 2) == int(2.25 * BASE_TIMEOUT_MS)
 
 
+def test_line_style_sets_the_fold_line_stroke_and_keeps_a_saved_one(command):
+    run, spec = command
+    assert 'stroke' not in run()['style'].get('outline', {})
+    assert run(['--line-style', 'uniform'])['style']['outline']['stroke'] == 'uniform'
+    saved = copy.deepcopy(spec)
+    saved['style']['outline'] = {'stroke': 'uniform', 'width': 3}
+    assert run(document=saved)['style']['outline'] == {'stroke': 'uniform', 'width': 3}
+    assert run(['--line-style', 'tapered'], document=saved)['style']['outline']['stroke'] == 'tapered'
+    with pytest.raises(SystemExit):
+        run(['--line-style', 'wobbly'])
+
+
 def test_highlight_flags_fill_the_highlight_block_and_turn_it_on(command):
     run, _ = command
     style = run(['--highlight-threshold', '6', '--highlight-color', '#ffffff', '--highlight-w', '7',

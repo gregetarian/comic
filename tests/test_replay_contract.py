@@ -277,18 +277,19 @@ def test_cli_cosmetic_defaults_match_fresh_browser_style_and_allow_overrides():
     assert effective_margins == {cli_style["margin"]}
     assert {k: v for k, v in cli_style.items() if k != "margin"} == {
         k: v for k, v in browser_style.items() if k != "margin"}
-    # The look chosen in the viewer: cortex alpha, line width, edge threshold, outline width.
-    assert (cli_style["glass"]["maxOpacity"], cli_style["outline"]["width"],
-            cli_style["outline"]["threshold"], cli_style["outline"]["silhouette"]["width"]) == (1.17, 1, 0.02, 1.7)
+    # The default look: cortex alpha, line width, edge threshold, tapered lines, and an outer
+    # contour that takes the fold lines' width.
+    assert (cli_style["glass"]["maxOpacity"], cli_style["outline"]["width"], cli_style["outline"]["threshold"],
+            cli_style["outline"]["stroke"], cli_style["outline"]["silhouette"]["width"]) == (0.09, 3.5, 0.018, "tapered", None)
     custom = {"cortexSurface": "inflated", "outline": {"width": 1.25},
               "glass": {"maxOpacity": 0.2}, "margin": 1.1}
     styled, _ = _render_config(layout, custom, **options)
     assert (styled["style"]["cortexSurface"], styled["style"]["margin"]) == ("inflated", 1.1)
     assert styled["style"]["glass"]["maxOpacity"] == 0.2
     outline = styled["style"]["outline"]
-    # A line width set without a contour width also sets the contour; the threshold stays default.
-    assert (outline["width"], outline["silhouette"]["width"], outline["threshold"]) == (1.25, None, 0.02)
+    # A line width set without a contour width leaves the contour to follow it; the threshold stays default.
+    assert (outline["width"], (outline.get("silhouette") or {}).get("width"), outline["threshold"]) == (1.25, None, 0.018)
     both, _ = _render_config(layout, {"outline": {"width": 3, "silhouette": {"width": 5}}}, **options)
     assert (both["style"]["outline"]["width"], both["style"]["outline"]["silhouette"]["width"]) == (3, 5)
     colour_only, _ = _render_config(layout, {"outline": {"silhouette": {"color": "#ff0000"}}}, **options)
-    assert colour_only["style"]["outline"]["silhouette"] == {"width": 1.7, "color": "#ff0000"}
+    assert colour_only["style"]["outline"]["silhouette"] == {"color": "#ff0000"}

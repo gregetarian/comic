@@ -113,6 +113,8 @@ def validate(spec):
         errs.append(f"style.outline.silhouette.width must be null or a positive number, got {silhouette.get('width')!r}")
     if outline.get("sulci") not in (None, "landmarks", "all"):
         errs.append(f"style.outline.sulci must be landmarks or all, got {outline.get('sulci')!r}")
+    if outline.get("stroke") not in (None, "tapered", "uniform"):
+        errs.append(f"style.outline.stroke must be tapered or uniform, got {outline.get('stroke')!r}")
     vox = style.get("voxel") or {}
     for path, a in (("style.voxel.opacity", vox.get("opacity")),
                     ("style.voxel.edges.opacity", (vox.get("edges") or {}).get("opacity"))):
