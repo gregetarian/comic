@@ -3,6 +3,38 @@
 Versions follow [semantic versioning](https://semver.org): the third number rises for fixes,
 the second for new features, and the first for changes that break existing commands or recipes.
 
+## 1.3.0 (2026-12-21)
+
+### Added
+
+- An outline round the regions of a map on the cortical surface whose values are at or beyond
+  a threshold: `style.highlight` in a recipe, `--highlight` and `--highlight-threshold` on the
+  command line, and the Highlight controls in the viewer. The line has its own width, colour
+  and opacity, neighbouring regions share one outline, and the outline follows the threshold.
+- A glow outside that outline (`--glow`, `--glow-color`, `--glow-alpha`). It starts at the line
+  and fades over a chosen distance in millimetres along the surface.
+- The subcortical structures of a parcel table are outlined in the same way, with no glow.
+- A choice of fold-line style: `style.outline.stroke`, `--line-style` and **line style** in the
+  viewer, each `tapered` or `uniform`.
+
+### Changed
+
+- Fold lines on the cortex are tapered by default. A deep fold is drawn at the full line width,
+  a shallow fold thinner, and a line narrows to a point where its fold flattens out. Lowering
+  the edge threshold inks shallower folds and thickens the lines already drawn. Lines on the
+  very inflated surface keep one width.
+- The default look is a nearly clear cortex whose anatomy is carried by its lines: cortex alpha
+  0.09 (was 1.17), line width 3.5 (was 1) and edge threshold 0.018 (was 0.02), with the outer
+  contour at the line width.
+- A recipe saved with an earlier version names no fold-line style, so it now draws tapered
+  lines. Add `--line-style uniform`, or `"stroke": "uniform"` under `style.outline`, to render
+  it as before. The paper's recipes in `examples/paper/recipes` carry that setting.
+
+### Fixed
+
+- A map painted on the cortex with no base colour no longer shows through from the far side of
+  the hemisphere. Fold walls on the lateral side appeared as slivers of colour in medial views.
+
 ## 1.2.2 (2026-12-19)
 
 ### Fixed
