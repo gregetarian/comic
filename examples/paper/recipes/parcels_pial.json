@@ -138,7 +138,8 @@
     },
     "outline": {
       "width": 3.5,
-      "threshold": 0.018
+      "threshold": 0.018,
+      "stroke": "uniform"
     }
   },
   "render": {
