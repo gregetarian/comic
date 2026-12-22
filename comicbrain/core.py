@@ -310,6 +310,9 @@ def build_parser():
     r.add_argument('--width', type=int, default=None, help='output width px (default 1600, or the --spec canvas width)')
     r.add_argument('--height', type=int, default=None, help='output height px (default 1000, or the --spec canvas height)')
     r.add_argument('--scale', type=float, default=2, help='pixel multiplier: the PNG is --width and --height times this (default 2)')
+    r.add_argument('--gpu', action='store_true',
+                   help="draw on this machine's graphics hardware: faster where Chromium finds any, but a few "
+                        'pixels can differ from the default software rendering')
     r.add_argument('--no-subcortical', action='store_true',
                    help='leave out the subcortical and cerebellar anatomy meshes')
     r.add_argument('--no-template', action='store_true',
@@ -694,7 +697,7 @@ def cli(argv=None):
                 bg_alpha = (layout.get('canvas') or {}).get('bgAlpha', 1.0)
 
             common = dict(layout=layout, style=style, threshold=thresholds, cmap=cmap, names=names,
-                          template_dir=args.template, width=width, height=height, scale=args.scale,
+                          template_dir=args.template, gpu=args.gpu, width=width, height=height, scale=args.scale,
                           include_subcortical=not args.no_subcortical, classify=not args.no_template,
                           background=spec_render.get('background', '#ffffff'), background_alpha=bg_alpha, crop=args.crop)
             if args.sweep is not None:                  # threshold/cluster sweep small-multiples

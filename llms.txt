@@ -168,7 +168,7 @@ The recipe keys and allowed values are in https://gregetarian.github.io/comic/ll
 - The map sits outside the brain or a warning mentions MNI: the volume is not in MNI152 space. Register it first, or render it in its own space with `--no-template`.
 - Nothing visible: the threshold is above the map's values, or the map is all negative with `--positive-only`.
 - 4D files: pass one 3D volume (for example with `nibabel.funcs.four_to_three` or `fslroi`).
-- Slow machine: renders time out after a few minutes; a smaller `--scale` or fewer views is faster.
+- Slow machine: renders time out after a few minutes; a smaller `--scale` or fewer views is faster, and `--gpu` uses the graphics hardware if there is any.
 
 ## Docs
 

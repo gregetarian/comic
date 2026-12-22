@@ -101,7 +101,10 @@ with cb.Scene(grid="1x2", views=["left_lateral", "dorsal"]) as scene:
 
 Keeps one headless browser open across many renders. Pass it to `cb.render(..., session=session)`
 or `cb.render_spec(..., session=session)`, and close it with `.close()` or a `with` block.
-`gpu=True` uses the machine's graphics hardware in place of software rendering.
+`gpu=True` draws on the machine's graphics hardware, which is usually faster. If Chromium finds
+none, it draws in software. A few pixels can differ between the two, so software rendering is the
+default. `cb.render_to_png`, `cb.render_orbit` and `cb.render_sweep` also take `gpu`, and the
+command-line option is `--gpu`.
 
 ```python
 with cb.RenderSession() as session:
@@ -121,7 +124,7 @@ Renders a list of jobs in one browser and returns the output paths. Each job is 
 with `nifti`, `out` and the options of `RenderSession.render` (`layout`, `style`, `threshold`
 and so on).
 
-### `cb.render_to_png(nifti, out_png, *, template_dir=None, **kwargs)`
+### `cb.render_to_png(nifti, out_png, *, template_dir=None, gpu=False, **kwargs)`
 
 One render with the options of `RenderSession.render`, opening and closing its own browser.
 

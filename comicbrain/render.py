@@ -392,7 +392,8 @@ class RenderSession:
     the notebook API, and render_batch all go through this one path, so every scripted
     interface uses the same renderer and configuration semantics.
 
-    Args: gpu=True swaps swiftshader for the ANGLE GL backend (faster locally, no GPU on CI);
+    Args: gpu=True draws on the machine's graphics hardware where Chromium finds any, which is
+    faster but can differ from software rendering in a few pixels;
     template_dir overlays a custom/non-MNI template bundle; keep_dirs leaves the staged
     temp dirs for debugging.
     """
@@ -417,7 +418,8 @@ class RenderSession:
     def _launch(self, headless, gpu):
         from playwright.sync_api import sync_playwright
         self._pw = sync_playwright().start()
-        args = ["--ignore-gpu-blocklist"] + ([] if gpu else ["--use-gl=angle", "--use-angle=swiftshader"])
+        # Headless Chromium disables the GPU unless --enable-gpu is given.
+        args = ["--ignore-gpu-blocklist"] + (["--enable-gpu"] if gpu else ["--use-gl=angle", "--use-angle=swiftshader"])
         self.browser = self._pw.chromium.launch(headless=headless, args=args)
 
     def call(self, fn, *args, **kwargs):
@@ -462,7 +464,7 @@ class RenderSession:
                 try:
                     # domcontentloaded (not networkidle): __GB_DONE__ is the real readiness gate and the
                     # vendored assets mean no late network to idle-wait on.
-                    page.goto(f"http://localhost:{port}/index.html?headless=1&config=render-config.json",
+                    page.goto(f"http://127.0.0.1:{port}/index.html?headless=1&config=render-config.json",
                               wait_until="domcontentloaded")
                     page.wait_for_function("window.__GB_DONE__ === true || window.__GB_ERR__", timeout=timeout_ms)
                     err = page.evaluate("window.__GB_ERR__ || null")
@@ -549,7 +551,7 @@ class RenderSession:
         try:
             page = self.browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
             try:
-                page.goto(f"http://localhost:{port}/index.html?headless=1&config=render-config.json",
+                page.goto(f"http://127.0.0.1:{port}/index.html?headless=1&config=render-config.json",
                           wait_until="domcontentloaded")
                 page.wait_for_function("window.__GB_DONE__ === true || window.__GB_ERR__", timeout=timeout_ms)
                 err = page.evaluate("window.__GB_ERR__ || null")
@@ -589,10 +591,10 @@ class RenderSession:
         self.close()
 
 
-def render_to_png(nifti, out_png, *, template_dir=None, **kwargs):
+def render_to_png(nifti, out_png, *, template_dir=None, gpu=False, **kwargs):
     """One-shot wrapper over RenderSession. template_dir overlays a custom/non-MNI template
-    bundle; omit it for the bundled fsaverage."""
-    with RenderSession(template_dir=template_dir) as s:
+    bundle; omit it for the bundled fsaverage. gpu=True draws on the graphics hardware."""
+    with RenderSession(template_dir=template_dir, gpu=gpu) as s:
         s.render(nifti, out_png, **kwargs)
     return out_png
 
@@ -623,7 +625,7 @@ def _label_font(px):
         return ImageFont.load_default()
 
 
-def render_sweep(nifti, out, *, layout, param, values, cols=None, template_dir=None, **render_kwargs):
+def render_sweep(nifti, out, *, layout, param, values, cols=None, template_dir=None, gpu=False, **render_kwargs):
     """Small-multiples sweep: render one panel per value of `param` ('cluster' or 'threshold')
     and montage them into a grid PNG, reusing ONE browser. clusterMin is a live filter; threshold
     re-meshes per tile. Returns the montage path."""
@@ -634,7 +636,7 @@ def render_sweep(nifti, out, *, layout, param, values, cols=None, template_dir=N
     rows = math.ceil(len(values) / cols)
     render_kwargs.setdefault("timeout_ms", 45000)
     tiles = []
-    with RenderSession(template_dir=template_dir) as s:
+    with RenderSession(template_dir=template_dir, gpu=gpu) as s:
         for v in values:
             kw = dict(render_kwargs)
             if param == "threshold":
@@ -675,7 +677,7 @@ def _colorbar_documents(config, metas, colormaps_json=None):
             def documents():
                 page = session.browser.new_page()
                 try:
-                    page.goto(f'http://localhost:{port}/data/scene.json', wait_until='domcontentloaded')
+                    page.goto(f'http://127.0.0.1:{port}/data/scene.json', wait_until='domcontentloaded')
                     return page.evaluate("""async ({config, metas, cj}) => {
                         const {normalizeConfig} = await import('/core/config-schema.js');
                         const {loadColormaps} = await import('/core/colormap.js');
@@ -736,7 +738,8 @@ def region_report(nifti, threshold=2.3, template_dir=None):
     return meta.get("regionCounts", {})
 
 
-def render_orbit(nifti, out, *, layout, frames=24, degrees=360.0, fps=12, gif=False, template_dir=None, **render_kwargs):
+def render_orbit(nifti, out, *, layout, frames=24, degrees=360.0, fps=12, gif=False, template_dir=None, gpu=False,
+                 **render_kwargs):
     """Turntable animation: spin the brain through `degrees` total over `frames` frames. Loads
     the page ONCE and rotates the camera in place per frame (RenderSession.orbit) — so an N-frame
     orbit is one page load, not N (fast + dodges the multi-page software-GL slowdown). Writes
@@ -745,7 +748,7 @@ def render_orbit(nifti, out, *, layout, frames=24, degrees=360.0, fps=12, gif=Fa
     out = Path(out)
     stem, ext = out.with_suffix(""), (out.suffix if out.suffix not in ("", ".gif") else ".png")
     yaws = [degrees * i / max(frames, 1) for i in range(frames)]
-    with RenderSession(template_dir=template_dir) as s:
+    with RenderSession(template_dir=template_dir, gpu=gpu) as s:
         frame_bytes = s.orbit(nifti, layout=layout, yaws=yaws, **render_kwargs)
     frame_paths = []
     for i, b in enumerate(frame_bytes):
