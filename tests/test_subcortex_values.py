@@ -111,7 +111,7 @@ def test_freesurfer_lut_names_of_the_extra_rows():
 
 
 def test_browser_reader_knows_the_same_names():
-    """parcel-values.js mirrors SUBCORTEX_NAMES; compare the two tables key by key."""
+    """parcel-values.js mirrors SUBCORTEX_NAMES and STRUCTURE_ROWS; compare them key by key."""
     import shutil
     import subprocess
     node = shutil.which("node")
@@ -119,10 +119,10 @@ def test_browser_reader_knows_the_same_names():
         pytest.skip("node is not installed")
     js = ROOT / "comicbrain" / "web" / "core" / "parcel-values.js"
     out = subprocess.run([node, "--input-type=module", "-e",
-                          f"import {{ SUBCORTEX_NAMES }} from {json.dumps(js.as_uri())};"
-                          "console.log(JSON.stringify(SUBCORTEX_NAMES));"],
+                          f"import {{ SUBCORTEX_NAMES, STRUCTURE_ROWS }} from {json.dumps(js.as_uri())};"
+                          "console.log(JSON.stringify([SUBCORTEX_NAMES, STRUCTURE_ROWS]));"],
                          capture_output=True, text=True, check=True)
-    assert json.loads(out.stdout) == P.SUBCORTEX_NAMES
+    assert json.loads(out.stdout) == [P.SUBCORTEX_NAMES, P.STRUCTURE_ROWS]
 
 
 def _meta(table):

@@ -367,7 +367,8 @@ def values_to_vertex_maps(values, atlas, parcels_dir, require_all=False):
         for k, v in values.items():
             hits = _match_regions(k, names, meta["hemis"])
             assert hits, (f"region {k!r} is not in {atlas}. Expected names like {names[:2]}; "
-                          "prefix with lh_/rh_ to target one hemisphere")
+                          "prefix with lh_/rh_ to target one hemisphere. "
+                          f"Accepted aseg structures: {', '.join(STRUCTURE_ROWS)}")
             for i in hits:
                 per_parcel[i] = v
                 covered[i] = True
@@ -411,6 +412,10 @@ SUBCORTEX_NAMES.update({"Left-Thalamus-Proper": "L-Thalamus", "Right-Thalamus-Pr
                         "Left-Accumbens-area": "L-Accumbens", "Right-Accumbens-area": "R-Accumbens",
                         "Left-Cerebellum-Cortex": "L-Cerebellum", "Right-Cerebellum-Cortex": "R-Cerebellum",
                         "Brain-Stem": "Brainstem"})
+# The spelling of each structure that messages and documentation list: FreeSurfer's own.
+STRUCTURE_ROWS = [f"{_side}-{_s}" for _side in ("Left", "Right")
+                  for _s in ("Thalamus", "Caudate", "Putamen", "Pallidum", "Hippocampus", "Amygdala",
+                             "Accumbens-area", "Cerebellum-Cortex", "VentralDC")] + ["Brain-Stem"]
 
 # Short structure codes in model region names such as '7Networks_LH_Subcortex_thal'.
 _MODEL_SUBCORTEX = re.compile(r"^\d+Networks_(LH|RH)_Subcortex_([a-z]+)$")

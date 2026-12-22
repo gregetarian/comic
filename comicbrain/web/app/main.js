@@ -28,7 +28,7 @@ import { createFreeCanvasEditor } from '../controls/freecanvas.js?v=tidy-v1';
 import { exportSpinGif } from '../controls/gif-export.js?v=speed-v1';
 import { processNifti, processSurface, processParcelValues } from '../pyodide/bootstrap.js?v=tmpfile-v1';
 import { VOL_RE, isSurfaceFile, isParcelValueFile, groupSurfaceFiles, surfaceOverlayName } from '../core/surface-files.js?v=fslr-v2';
-import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex } from '../core/parcel-values.js?v=vdc-v1';
+import { parseValueTable, inferAtlas, valuesToVertexMaps, namedValuesToParcelOrder, splitSubcortex, STRUCTURE_ROWS } from '../core/parcel-values.js?v=rows-v1';
 import { askAtlas } from '../controls/atlas-prompt.js?v=dk68-v1';
 import { createSessionState } from './state.js?v=dk68-v1';
 
@@ -792,7 +792,9 @@ async function loadParcelValues(file, thr, note) {
     const { candidates, reason } = inferAtlas(parsed, available, nameLists);
     if (!candidates.length) {
         const sizes = [...new Set(Object.values(available).map((a) => a.nparcels))].sort((a, b) => a - b);
-        throw new Error(`${file.name}: ${reason}. Available atlases have ${sizes.join(', ')} parcels.`);
+        // An aseg row with no mesh (a ventricle, say) counts as a parcel, so the count matches nothing.
+        throw new Error(`${file.name}: ${reason}. Available atlases have ${sizes.join(', ')} parcels.`
+            + (parsed.names ? ` Accepted aseg structures: ${STRUCTURE_ROWS.join(', ')}.` : ''));
     }
     const atlasName = candidates.length === 1 ? candidates[0]
         : await askAtlas(candidates, (k) => available[k].label || k,

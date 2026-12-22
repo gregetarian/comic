@@ -167,6 +167,27 @@ def test_unmatched_region_names_fail_loudly():
         P.values_to_vertex_maps({"definitely_not_a_region": 1.0}, name, PARCELS)
 
 
+def test_unknown_structure_error_lists_every_accepted_structure():
+    # Ventricles and white matter have no mesh, so a whole aseg export still fails, and the message
+    # has to say which of its rows can stay.
+    name = _any_atlas()
+    with pytest.raises(AssertionError, match="Left-Lateral-Ventricle.*not in") as err:
+        P.table_to_maps({"Left-VentralDC": 1.0, "Left-Lateral-Ventricle": 1.0}, name, PARCELS)
+    listed = str(err.value).split("Accepted aseg structures: ")[1].split(", ")
+    assert listed == P.STRUCTURE_ROWS
+    # Each listed name is accepted, and together they name every structure once.
+    cortex, sub = P.split_subcortex(dict.fromkeys(listed, 1.0))
+    assert not cortex
+    assert sorted(sub) == sorted([*P.ASEG_SUBCORTEX.values(), *P.ASEG_EXTRA.values()])
+
+
+@pytest.mark.parametrize("doc", ["docs/usage.md", "llms.txt"])
+def test_docs_list_every_accepted_structure(doc):
+    text = (PARCELS.parents[3] / doc).read_text(encoding="utf-8")
+    missing = [n for n in P.STRUCTURE_ROWS if f"`{n}`" not in text]
+    assert not missing, f"{doc} does not list {missing}"
+
+
 def test_value_table_reads_csv_with_and_without_a_header(tmp_path):
     with_header = tmp_path / "a.csv"
     with_header.write_text("region,value\nfoo,1.5\nbar,-2\n")
