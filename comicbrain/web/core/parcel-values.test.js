@@ -96,6 +96,8 @@ test('a bare region name is bilateral; an lh_/rh_ prefix is not', () => {
 
 test('an unmatched region name raises rather than silently dropping the row', () => {
     assert.throws(() => namedValuesToParcelOrder(['nope'], [1], ATLAS), /not in this atlas.*"nope"/);
+    assert.throws(() => namedValuesToParcelOrder(['Left-Lateral-Ventricle'], [1], ATLAS),
+        /Accepted aseg structures: Left-Thalamus, .*Left-VentralDC, .*Brain-Stem/);
 });
 
 

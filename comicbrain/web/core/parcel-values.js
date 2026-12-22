@@ -133,6 +133,9 @@ export const SUBCORTEX_NAMES = Object.fromEntries([...ASEG_SUBCORTEX, ...ASEG_EX
 Object.assign(SUBCORTEX_NAMES, { 'Left-Thalamus-Proper': 'L-Thalamus', 'Right-Thalamus-Proper': 'R-Thalamus',
     'Left-Accumbens-area': 'L-Accumbens', 'Right-Accumbens-area': 'R-Accumbens',
     'Left-Cerebellum-Cortex': 'L-Cerebellum', 'Right-Cerebellum-Cortex': 'R-Cerebellum', 'Brain-Stem': 'Brainstem' });
+/** The spelling of each structure that messages list (comicbrain/parcels.py: STRUCTURE_ROWS). */
+export const STRUCTURE_ROWS = [...['Left', 'Right'].flatMap((side) => ['Thalamus', 'Caudate', 'Putamen', 'Pallidum',
+    'Hippocampus', 'Amygdala', 'Accumbens-area', 'Cerebellum-Cortex', 'VentralDC'].map((s) => `${side}-${s}`)), 'Brain-Stem'];
 
 /** Split a named table into its cortical rows and { structure: value } for the subcortex.
  *  Once a table names any of the 14 core structures it is the complete atlas + 14 vector, so every
@@ -168,7 +171,8 @@ export function namedValuesToParcelOrder(names, values, atlas, requireAll = fals
     }
     if (unmatched.length)
         throw new Error(`${unmatched.length} region name(s) are not in this atlas, e.g. `
-            + unmatched.slice(0, 3).map((s) => `"${s}"`).join(', '));
+            + unmatched.slice(0, 3).map((s) => `"${s}"`).join(', ')
+            + `. Accepted aseg structures: ${STRUCTURE_ROWS.join(', ')}`);
     const gaps = atlas.names.filter((_, j) => !covered[j]);
     if (requireAll && gaps.length)
         throw new Error(`${gaps.length} of ${atlas.names.length} parcels are missing from the table, e.g. `

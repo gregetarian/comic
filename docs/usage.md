@@ -116,13 +116,29 @@ comicbrain parcels list                  # every atlas, and whether it is instal
 
 ### Cortex and subcortex on one scale
 
-A parcel table can also give values for the 14 FreeSurfer aseg subcortical structures, named
-`L-Thalamus` or `Left-Thalamus` and so on. Comicbrain paints the cortical parcels and colours each
-subcortical structure flat with the colour of its value on the same scale. Such a table must list
-every parcel and every structure; `--allow-missing-regions` leaves the missing ones unpainted.
-Rows for the cerebellar cortex (`Left-Cerebellum-Cortex` or `L-Cerebellum`), the brainstem
-(`Brain-Stem` or `Brainstem`) and the ventral diencephalon (`Left-VentralDC` or `L-VentralDC`) are
-optional, and the ventral diencephalon is drawn only when a table gives it a value.
+A parcel table can also give values for FreeSurfer aseg structures. Comicbrain paints the cortical
+parcels and colours each structure flat with the colour of its value on the same scale. These are
+the accepted names:
+
+| Structure | Left | Right | Also accepted (left shown) |
+|---|---|---|---|
+| Thalamus | `Left-Thalamus` | `Right-Thalamus` | `L-Thalamus`, `Left-Thalamus-Proper` |
+| Caudate | `Left-Caudate` | `Right-Caudate` | `L-Caudate` |
+| Putamen | `Left-Putamen` | `Right-Putamen` | `L-Putamen` |
+| Pallidum | `Left-Pallidum` | `Right-Pallidum` | `L-Pallidum` |
+| Hippocampus | `Left-Hippocampus` | `Right-Hippocampus` | `L-Hippocampus` |
+| Amygdala | `Left-Amygdala` | `Right-Amygdala` | `L-Amygdala` |
+| Accumbens | `Left-Accumbens-area` | `Right-Accumbens-area` | `L-Accumbens`, `Left-Accumbens` |
+| Cerebellar cortex (optional) | `Left-Cerebellum-Cortex` | `Right-Cerebellum-Cortex` | `L-Cerebellum`, `Left-Cerebellum` |
+| Ventral diencephalon (optional) | `Left-VentralDC` | `Right-VentralDC` | `L-VentralDC` |
+| Brainstem (optional) | `Brain-Stem` | (one midline structure) | `Brainstem` |
+
+A table that names any of the first seven structures must list all 14 of them (left and right) and
+every parcel; `--allow-missing-regions` leaves the missing ones unpainted. The optional rows can be
+given or left out one by one. A cerebellar cortex value colours the whole cerebellum of that side,
+whose mesh also encloses the white matter, and the ventral diencephalon is drawn only when a table
+names it. Any other aseg row, such as a ventricle or white matter, is an error, so remove those
+rows first.
 
 These maps use the diverging RdBu_r colour map by default (blue below zero, white at zero, red
 above), with limits at ±m, where m is the largest absolute value across all regions. Data without
