@@ -3,6 +3,23 @@
 Versions follow [semantic versioning](https://semver.org): the third number rises for fixes,
 the second for new features, and the first for changes that break existing commands or recipes.
 
+## 1.4.0 (2026-12-22)
+
+### Added
+
+- `cb.render` takes surface maps (`surface_maps`) and parcel tables (`parcel_values`, as a path, a
+  dictionary or a pandas Series, with `parcel_atlas`), so Python no longer needs to run the command
+  line for them. The same inputs and options give the same PNG from Python and from the command
+  line, and a parcel table brings the same defaults. `allow_missing=True` corresponds to
+  `--allow-missing-regions`.
+- `cb.render` accepts a CIFTI `.dscalar.nii` in place of a volume, as the command line does.
+
+### Changed
+
+- The error for a region name that a parcel table should not hold now lists the aseg structures
+  that are accepted, in the viewer, on the command line and in Python. The usage guide and
+  `llms.txt` list them too.
+
 ## 1.3.0 (2026-12-21)
 
 ### Added
