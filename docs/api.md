@@ -14,21 +14,26 @@ style dictionary (`style=`) takes the keys listed in the
 
 ## Render a figure
 
-### `cb.render(nifti, *, out=None, ...)`
+### `cb.render(nifti=None, *, surface_maps=None, parcel_values=None, parcel_atlas=None, ...)`
 
 Renders one figure and returns a [`Figure`](#cbfigure).
 
 `nifti` is a path, a nibabel image, an `(array, affine)` pair, or a list of these for several
-maps on one brain. Options that apply to each map (`threshold`, `cmap`, `clusterMin`, `gamma`,
+maps on one brain. Surface maps and a parcel table can be given in its place or beside it; the
+maps are then ordered volumes, surface maps, parcel table. Options that apply to each map (`threshold`, `cmap`, `clusterMin`, `gamma`,
 `clim`, `positiveOnly`, `voxels`, `units`, `colormapMode`) take one value for every map or a
 list with one value per map.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
+| `surface_maps` | `None` | A per-vertex map on fsaverage or HCP fs_LR 32k, as `{"lh": ..., "rh": ...}` (either may be left out; paths or NumPy arrays) or `{"cifti": "map.dscalar.nii"}`, with an optional `"name"`. A list of these gives several maps. |
+| `parcel_values` | `None` | One value per region: a CSV or TSV path, a dictionary or a pandas Series. It brings the command line's defaults: borders of the atlas, a grey cortex and a threshold that hides only exact zeros (and RdBu_r with gamma 1 when the table has subcortical rows). |
+| `parcel_atlas` | `None` | The atlas that `parcel_values` names regions of, for example `"dk68"`. |
+| `allow_missing` | `False` | Accept a cortex and subcortex table that leaves regions out. |
 | `out` | `None` | Write the PNG here, with the colour bars beside it as `<name>_colorbars.png`. |
 | `grid`, `views` | `"2x4"`, eight views | Rows by columns, and the view names in row order (`"_"` leaves a cell blank). |
 | `layout` | `None` | A layout dictionary (from `cb.build_layout` or a recipe), in place of `grid` and `views`. |
-| `threshold` | `0` | Display threshold; values below it in magnitude are hidden. |
+| `threshold` | `0` | Display threshold; values below it in magnitude are hidden. With `parcel_values` the default hides exact zeros, and an explicit `0` paints them. |
 | `clusterMin` | `0` | Hide clusters smaller than this many voxels. |
 | `cmap` | `None` | Colour map name. `None` gives YlGnBu for one map and a different map for each of several (YlGnBu, Reds, Greens, Purples, ...), as on the command line; `"auto"` chooses one from the data. An unknown name raises `ValueError`. |
 | `clim` | `None` | `[low, high]` colour limits; automatic when omitted. |
@@ -50,6 +55,9 @@ list with one value per map.
 fig = cb.render(cb.example_map("language"), threshold=3.1, positiveOnly=True, voxels="smooth",
                 grid="1x3", views=["left_lateral", "dorsal", "right_lateral"], crop="content")
 fig.save("language.png")
+
+cb.render(parcel_values={"lh_superiorfrontal": 2.1, "rh_precuneus": -1.4}, parcel_atlas="dk68",
+          cmap="RdBu_r").save("parcels.png")
 ```
 
 ### `cb.render_spec(spec, nifti, *, out=None, ...)`

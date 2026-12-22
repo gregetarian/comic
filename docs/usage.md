@@ -256,6 +256,32 @@ fig.save("figure.png")
 Evaluating `fig` displays it inline in Jupyter or VS Code. Inputs may be paths, in-memory
 nibabel images, or `(array, affine)` pairs. Use one `cb.RenderSession()` for repeated output.
 
+Surface maps and parcel tables have their own keywords, the counterparts of `--surface-map`,
+`--parcel-values` and `--parcel-atlas`:
+
+```python
+# One file per hemisphere (either may be left out), or one CIFTI dense scalar file.
+cb.render(surface_maps={"lh": "lh.effect.func.gii", "rh": "rh.effect.func.gii", "name": "Effect"},
+          cmap="RdBu_r", clim=[-3, 3]).save("surface.png")
+cb.render(surface_maps={"cifti": "stat.dscalar.nii"}).save("fslr.png")
+
+# One value per parcel: a CSV or TSV path, a dict or a pandas Series.
+cb.render(parcel_values="values.csv", parcel_atlas="schaefer400_7").save("parcels.png")
+cb.render(parcel_values={"lh_superiorfrontal": 2.1, "rh_precuneus": -1.4},
+          parcel_atlas="dk68", cmap="RdBu_r").save("dk68.png")
+
+# A volume, two surface maps and a parcel table in one figure, in that order.
+cb.render("zstat.nii.gz", surface_maps=[{"lh": "lh.a.mgh"}, {"lh": "lh.b.mgh"}],
+          parcel_values="values.csv", parcel_atlas="dk68",
+          cmap=["Reds", "Greens", "Purples", "YlGnBu"]).save("mixed.png")
+```
+
+The same inputs and options give the same PNG from Python and from the command line. A parcel table
+starts from the command line's defaults: borders of its atlas, a grey (`#cccccc`) cortex and a
+threshold that hides only exact zeros. Override them with `threshold` or `style`, for example
+`style={"parcellation": {"enabled": False}}`. `comicbrain.parcels.region_names("dk68")` lists the
+region names, and `allow_missing=True` corresponds to `--allow-missing-regions`.
+
 The [tutorial notebook](../examples/tutorial.ipynb) works through these calls with the example
 maps: one map, several maps in one brain, recipes saved in the browser and a parcel table.
 Rendering inside Jupyter needs Comicbrain 1.2.2 or later.

@@ -9,6 +9,10 @@ browser and the standalone CLI), all over the same config + RenderSession.
     # several maps, per-overlay style (scalar = same for all, list = per overlay):
     cb.render(["faces.nii.gz", "language.nii.gz"], cmap=["Reds", "YlGnBu"], threshold=[4.0, 2.3])
 
+    # surface maps and parcel tables, with the command line's defaults:
+    cb.render(surface_maps={"lh": "lh.thickness.mgh", "rh": "rh.thickness.mgh"}, cmap="viridis")
+    cb.render(parcel_values={"lh_superiorfrontal": 2.1, "rh_precuneus": -1.4}, parcel_atlas="dk68")
+
     # reproduce a browser Copy-CLI figure.json exactly:
     cb.render_spec("figure.json", ["faces.nii.gz", "language.nii.gz"])
 
@@ -22,7 +26,7 @@ import copy
 import os
 import tempfile
 
-from .render import RenderSession, build_layout, to_volume_layout
+from .render import RenderSession, _deep_merge, build_layout, to_volume_layout
 
 DEFAULT_VIEWS = ["left_lateral", "right_lateral", "left_medial", "right_medial",
                  "anterior", "dorsal", "subcortical_l", "subcortical_r"]
@@ -184,32 +188,72 @@ def _layout_from(layout, views, grid):
     return build_layout(grid, vlist)
 
 
-def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
-           threshold=0, cmap=None, clusterMin=0, colormapMode=None, gamma=None,
+class _Default(int):
+    """A keyword's default value, told apart from the same value passed by the caller."""
+
+
+def render(nifti=None, *, surface_maps=None, parcel_values=None, parcel_atlas=None, allow_missing=False,
+           out=None, layout=None, views=None, grid="2x4", style=None,
+           threshold=_Default(0), cmap=None, clusterMin=_Default(0), colormapMode=None, gamma=None,
            clim=None, positiveOnly=None, voxels=None, units=None, names=None,
            width=1600, height=1000, scale=2, include_subcortical=True,
            background="#ffffff", background_alpha=1.0, crop="none", colorbar=True,
            template=None, session=None):
-    """Render a NIfTI to a Figure. `nifti` may be a path, an in-memory nibabel image, or an
-    (array, affine) pair --- or a list of these for a multi-overlay figure. Per-overlay kwargs
-    accept a scalar (same for every overlay) or a list (one value per overlay). Intensity and
-    cluster thresholds both default to zero. `cmap` defaults to YlGnBu for one map and to a
-    different colour map for each of several (YlGnBu, Reds, Greens, ...), as on the command
-    line; 'auto' chooses one from the data. `template` is a custom template dir or None.
-    Pass an existing `session` (a RenderSession) to reuse one headless browser."""
-    items = nifti if isinstance(nifti, list) else [nifti]
-    paths, _tmpfiles = _to_paths(items)
-    n = len(paths)
-    nifti = paths[0] if n == 1 else paths
+    """Render volumes, surface maps and a parcel table to a Figure.
+
+    `nifti` may be a path, an in-memory nibabel image, or an (array, affine) pair --- or a list of
+    these for a multi-overlay figure. `surface_maps` is a dict, or a list of them, each a per-vertex
+    map on fsaverage or HCP fs_LR 32k: {"lh": ..., "rh": ...} (either may be left out; paths or
+    arrays) or {"cifti": "map.dscalar.nii"}, with an optional "name". `parcel_values` gives one value
+    per region of `parcel_atlas`: a CSV/TSV path, a dict or a pandas Series; `allow_missing` accepts
+    a cortex + subcortex table with regions left out. Overlays are ordered volumes, surface maps,
+    parcel table.
+
+    Per-overlay kwargs accept a scalar (same for every overlay) or a list (one value per overlay).
+    Intensity and cluster thresholds both default to zero. `cmap` defaults to YlGnBu for one map and
+    to a different colour map for each of several (YlGnBu, Reds, Greens, ...); 'auto' chooses one
+    from the data. A parcel table brings the command line's defaults, which `style` and the other
+    keywords override: parcel borders, a grey cortex, a threshold that hides only exact zeros, and
+    RdBu_r with gamma 1 when it also has subcortical rows. `template` is a custom template dir or
+    None. Pass an existing `session` (a RenderSession) to reuse one headless browser."""
+    from .inputs import default_style, input_descriptors, native_inputs, processing_thresholds
+    if parcel_values is not None and not parcel_atlas:
+        raise ValueError('parcel_values needs parcel_atlas to name the parcellation, e.g. parcel_atlas="dk68"')
+    if parcel_atlas and parcel_values is None:
+        raise ValueError("parcel_atlas needs parcel_values; to draw borders over another map, use "
+                         'style={"parcellation": {"enabled": True, "atlas": ...}}')
+    items = [] if nifti is None else nifti if isinstance(nifti, list) else [nifti]
+    if isinstance(surface_maps, dict):
+        surface_maps = [surface_maps]
+    if not all(isinstance(sm, dict) for sm in surface_maps or []):
+        raise ValueError('surface_maps takes {"lh": ..., "rh": ...} or {"cifti": ...}, or a list of these')
+    template_dir = None if template == "none" else template or getattr(session, "template_dir", None)
+    items, surface_maps, subcortex = native_inputs(items, surface_maps, parcel_values, parcel_atlas,
+                                                   allow_missing=allow_missing, template_dir=template_dir)
+    if not items and not surface_maps:
+        raise ValueError("render needs a map: a volume, surface_maps or parcel_values")
+    input_descriptors(surface_maps=surface_maps)        # refuse a malformed map before any work
+    n = len(items) + len(surface_maps)
     layout = _layout_from(layout, views, grid)
-    cmap = default_colormaps(cmap, n, style)
-    built, bake_thr = build_style(n, base=style, cmap=(None if cmap == "auto" else cmap),
+    if surface_maps:
+        # As on the command line: defaults, then `style`, then only the keywords that were passed.
+        base = _deep_merge(default_style(parcel_atlas, bool(subcortex)), style or {})
+        threshold = None if isinstance(threshold, _Default) else threshold
+        clusterMin = None if isinstance(clusterMin, _Default) else clusterMin
+        cmap = default_colormaps(cmap, n, base if n == 1 else style)
+    else:
+        base, cmap = style, default_colormaps(cmap, n, style)
+    built, bake_thr = build_style(n, base=base, cmap=(None if cmap == "auto" and not surface_maps else cmap),
                                   colormapMode=colormapMode, gamma=gamma, clim=clim,
                                   threshold=threshold, clusterMin=clusterMin,
                                   positiveOnly=positiveOnly, voxels=voxels, units=units)
+    if surface_maps:
+        bake_thr = processing_thresholds({"style": built}, n)
     is_none = template == "none"   # no-template / volume-only: no shell, no hemisphere split
     if is_none:
         layout = to_volume_layout(layout)
+    paths, _tmpfiles = _to_paths(items)
+    nifti = paths[0] if len(paths) == 1 else paths
     sess = session or RenderSession(template_dir=(None if is_none else template))
     try:
         brain, cbar = sess.render(nifti, out, layout=layout, style=built, threshold=bake_thr,
@@ -217,7 +261,8 @@ def render(nifti, *, out=None, layout=None, views=None, grid="2x4", style=None,
                                   width=width, height=height, scale=scale,
                                   include_subcortical=include_subcortical, background=background,
                                   background_alpha=background_alpha, colorbar=colorbar,
-                                  crop=crop, names=names, classify=not is_none, return_bytes=True)
+                                  crop=crop, names=names, classify=not is_none, return_bytes=True,
+                                  surface_maps=surface_maps)
     finally:
         if session is None:
             sess.close()

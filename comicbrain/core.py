@@ -564,7 +564,8 @@ def cli(argv=None):
     elif args.command == 'render':
         try:
             from .render import build_layout, render_to_png, load_spec, to_volume_layout
-            from .inputs import input_descriptors, processing_thresholds, input_names, validate_input_types
+            from .inputs import (default_style, input_descriptors, input_names, native_inputs,
+                                 processing_thresholds, validate_input_types)
             spec_doc = json.loads(Path(args.spec).read_text()) if args.spec else {}
             template = spec_doc.get('template') or {}
             if args.spec and {'grid', 'views'} & supplied:
@@ -599,36 +600,14 @@ def cli(argv=None):
                 if 'cifti' in d and ('lh' in d or 'rh' in d):
                     parser.error(f"--surface-map '{spec}': cifti= already holds both hemispheres; drop lh=/rh=")
                 surface_maps.append(d)
-            # A CIFTI dense scalar ends in .nii but is a surface map, not a volume: take it out of
-            # the positional volumes so it reaches the surface path (after the volumes, as above).
-            if not input_maps:
-                surface_maps += [{'cifti': p} for p in args.nifti if str(p).lower().endswith('.dscalar.nii')]
-                args.nifti = [p for p in args.nifti if not str(p).lower().endswith('.dscalar.nii')]
-            # --parcel-values: expand a per-region table into per-vertex maps and hand them to the
-            # SAME native-surface path a .gii would take. The atlas doubles as the border source, so
-            # `--parcel-values t.csv --parcel-atlas schaefer400_7` is the whole figure in one flag.
-            subcortex = None
-            if args.parcel_values:
-                from . import parcels as P
-                atlas = args.parcel_atlas or args.borders
-                if not atlas:
-                    parser.error('--parcel-values needs --parcel-atlas (or --borders) to name the parcellation')
-                maps, subcortex = P.table_to_maps(
-                    P.load_value_table(args.parcel_values), atlas,
-                    (Path(args.template) / 'data' if args.template else WEB_DIR / 'data') / 'parcels',
-                    allow_missing=args.allow_missing_regions)
-                surface_maps.append({'lh': maps['lh'], 'rh': maps['rh'],
-                                     'name': Path(args.parcel_values).stem, 'subcortex': subcortex or None})
-                args.borders = args.borders or atlas
-                # An atlas figure wants a SOLID cortical sheet: without it the unpainted medial wall is
-                # a hole in the geometry and the far side of the hemisphere shows through it.
-                if args.surface_base is None:
-                    args.surface_base = '#cccccc'
-                # The medial wall and any parcel absent from the table are 0,
-                # and a 0 threshold would paint them as the bottom of the colormap instead of leaving
-                # the cortex showing through. An epsilon hides exact zeros and nothing else.
-                if 'threshold' not in supplied:
-                    args.threshold = '1e-9'
+            # --parcel-values: the atlas doubles as the border source, so `--parcel-values t.csv
+            # --parcel-atlas schaefer400_7` is the whole figure. cb.render shares this step.
+            atlas = args.parcel_atlas or args.borders
+            if args.parcel_values and not atlas:
+                parser.error('--parcel-values needs --parcel-atlas (or --borders) to name the parcellation')
+            args.nifti, surface_maps, subcortex = native_inputs(
+                args.nifti, surface_maps, args.parcel_values or None, atlas,
+                allow_missing=args.allow_missing_regions, template_dir=args.template)
 
             if not args.nifti and not surface_maps and not input_maps:
                 parser.error("render needs a map: a NIfTI path, --example NAME, --surface-map or --parcel-values")
@@ -638,7 +617,7 @@ def cli(argv=None):
 
             descriptors = input_descriptors(args.nifti or None, surface_maps, input_maps)
             if args.parcel_values:
-                descriptors[-1] = {'type': 'parcel', 'path': args.parcel_values, 'atlas': args.parcel_atlas or args.borders,
+                descriptors[-1] = {'type': 'parcel', 'path': args.parcel_values, 'atlas': atlas,
                                    'allowMissing': args.allow_missing_regions}
             n = len(descriptors)
             names = [s.strip() for s in args.names.split(',')] if args.names else None
@@ -679,16 +658,7 @@ def cli(argv=None):
                 # Apply defaults, then a style file, then only explicitly supplied flags.
                 # Share the same override rules as --spec so presets cannot be silently
                 # overwritten by argparse defaults.
-                base = {'colormap': 'YlGnBu', 'threshold': 0, 'voxel': {'clusterMin': 0}}
-                if args.parcel_values:
-                    base['threshold'] = 1e-9
-                    base['voxel']['surfaceBase'] = '#cccccc'
-                    base['parcellation'] = {'enabled': True, 'atlas': args.borders}
-                if subcortex:
-                    # Cortex + subcortex on one scale: diverging RdBu_r (white at zero, so a map
-                    # that is mostly near zero stays light), linear, limits from every region
-                    # (symmetric when signed, its positive half when not).
-                    base.update(colormap='RdBu_r', gamma=1)
+                base = default_style((args.borders or atlas) if args.parcel_values else None, bool(subcortex))
                 style = _override_recipe_style(base, args, supplied, n)
                 if n > 1 and 'cmap' not in supplied and not args.style:
                     overlays = style.setdefault('overlays', [{} for _ in range(n)])

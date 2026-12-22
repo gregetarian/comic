@@ -68,6 +68,10 @@ import comicbrain as cb
 
 fig = cb.render("zstat1.nii.gz", threshold=3.1, voxels="smooth")
 fig.save("zstat1.png")
+
+# Surface maps, and one value per parcel (a CSV path, a dict or a pandas Series)
+cb.render(surface_maps={"lh": "lh.thickness.mgh", "rh": "rh.thickness.mgh"}, cmap="viridis").save("thickness.png")
+cb.render(parcel_values={"lh_superiorfrontal": 2.1, "rh_precuneus": -1.4}, parcel_atlas="dk68").save("parcels.png")
 ```
 
 The [tutorial notebook](https://github.com/gregetarian/comic/blob/main/examples/tutorial.ipynb)

@@ -74,6 +74,7 @@ jobs:
           --ignore=tests/test_translucent_overlays.py
           --ignore=tests/test_highlight.py --ignore=tests/test_fold_lines.py
           --ignore=tests/test_event_loop.py
+          --ignore=tests/test_python_cli_parity.py
 
   # ---- Fast, required: the browser-core JS unit tests (node's built-in test runner) ------
   node:
@@ -135,3 +136,4 @@ jobs:
           tests/test_crisp_parcels.py
           tests/test_very_inflated_render.py
           tests/test_translucent_overlays.py
+          tests/test_python_cli_parity.py
